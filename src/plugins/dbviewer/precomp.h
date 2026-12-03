@@ -19,6 +19,7 @@
 #include <objbase.h>
 #include <stdio.h>
 // STL headers must come before the debug redefinition of 'new' below
+#include <algorithm>
 #include <map>
 #include <string>
 #include <vector>

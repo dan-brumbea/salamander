@@ -143,6 +143,8 @@
 #define IDS_FTYPE_TSTAMP           11154
 #define IDS_FTYPE_AUTOINC          11155
 #define IDS_SQLITE_BLOB            11156
+#define IDS_ERR_XLSX               11157
+#define IDS_ERR_XLSX_UNSUPPORTED   11158
 
 // At least on of the fields must be visible.
 #define IDS_NOVISIBLE_FIELD        11160
@@ -176,6 +178,10 @@
 #define IDS_JSON_ERR_SYNTAX        11183
 #define IDS_JSON_ERR_EOF           11184
 #define IDS_FINFO_SKIPPEDFIELDS    11185
+#define IDS_XLSX_FORMAT            11186
+#define IDS_FINFO_SHEETCOUNT       11187
+#define IDS_FINFO_SHEET            11188
+#define IDS_XLSX_TRUNCATED         11189
 
 // Coding
 #define IDS_CODING_MENU            11190

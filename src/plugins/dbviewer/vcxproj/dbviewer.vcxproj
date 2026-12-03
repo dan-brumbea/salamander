@@ -159,6 +159,10 @@
     </ClCompile>
     <ClCompile Include="..\parsqlite.cpp">
     </ClCompile>
+    <ClCompile Include="..\parxlsx.cpp">
+    </ClCompile>
+    <ClCompile Include="..\zipread.cpp">
+    </ClCompile>
     <ClCompile Include="..\precomp.cpp">
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Create</PrecompiledHeader>
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Create</PrecompiledHeader>

@@ -53,6 +53,19 @@ CDatabase::CreateParser(const char* fileName, CParserStatusEnum* status)
         return parser;
     }
 
+    // Excel workbooks (ZIP); other ZIP files fall through to the formats below
+    BOOL xlsxExtension;
+    if (CParserInterfaceXLSX::CheckFile(fileName, header, headerLen, &xlsxExtension) != 0)
+    {
+        parser = new CParserInterfaceXLSX(SalGeneral->GetSalamanderZLIB());
+        if (parser == NULL)
+            return NULL;
+        *status = parser->OpenFile(fileName);
+        if (*status == psOK || xlsxExtension) // a workbook that fails shows why
+            return parser;
+        delete parser;
+    }
+
     // JSON: by extension, or by content starting with '{' or '['; text that only looks like JSON
     // falls through to the formats below
     BOOL jsonExtension;

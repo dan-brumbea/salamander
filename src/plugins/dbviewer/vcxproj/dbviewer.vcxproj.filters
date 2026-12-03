@@ -48,6 +48,12 @@
     <ClCompile Include="..\parsqlite.cpp">
       <Filter>parser</Filter>
     </ClCompile>
+    <ClCompile Include="..\parxlsx.cpp">
+      <Filter>parser</Filter>
+    </ClCompile>
+    <ClCompile Include="..\zipread.cpp">
+      <Filter>parser</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\shared\auxtools.cpp">
       <Filter>common</Filter>
     </ClCompile>

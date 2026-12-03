@@ -394,3 +394,105 @@ private:
     BOOL ReadSpan(const CSpan& span, std::string& out);
     CParserStatusEnum SyntaxError(unsigned __int64 offset);
 };
+
+//****************************************************************************
+//
+// CParserInterfaceXLSX
+//
+// Excel workbooks (.xlsx, .xlsm): a ZIP of XML parts, read with CZipReader and XmlLite. Every
+// worksheet is a table; columns are named A, B, C, ... and row numbers match the sheet. The
+// selected sheet is parsed completely into a compact store (one record per non-empty cell plus
+// UTF-8 text); shared strings and number formats are read when the file is opened. Numbers are
+// shown with up to 15 significant digits, cells with a date/time format as ISO dates/times.
+//
+
+class CZipReader;
+class CSalamanderZLIBAbstract;
+struct IXmlReader;
+
+class CParserInterfaceXLSX : public CParserInterfaceAbstract
+{
+private:
+    struct CSheet
+    {
+        std::wstring Name;
+        std::string Part; // ZIP entry name of the worksheet XML
+    };
+    struct CCell
+    {
+        DWORD Row;  // 0-based
+        DWORD Col;  // 0-based
+        DWORD Text; // offset into SheetText, or (shared string index | XLSX_SHARED_FLAG)
+    };
+
+    CSalamanderZLIBAbstract* ZLib;
+    HANDLE File;
+    char FileName[MAX_PATH];
+    unsigned __int64 FileSize;
+    CZipReader* Zip;
+    std::string LastError;
+    std::vector<CSheet> Sheets;
+    int CurrentSheet;
+
+    BOOL Date1904;               // dates count from 1904 instead of 1900
+    std::vector<BYTE> StyleKind; // per cell style (cellXfs index): 0 number, 1 date, 2 time, 3 date and time
+    std::string SharedText;      // shared strings, UTF-8, each 0-terminated
+    std::vector<DWORD> SharedOffsets;
+
+    // the selected sheet
+    std::string SheetText; // cell texts that are not shared strings, UTF-8, each 0-terminated
+    std::vector<CCell> Cells;
+    std::vector<DWORD> RowStart; // index of each row's first cell in Cells (RowCount + 1 entries)
+    DWORD RowCount;
+    DWORD ColumnCount;
+    std::vector<BYTE> ColumnNumeric; // 0 = no value yet, 1 = only numbers/dates, 2 = other values
+    std::vector<int> ColumnTextMax;
+    BOOL SheetTruncated; // the sheet exceeded the size limits and was read only partly
+
+    std::vector<std::wstring> RowCells; // cells of the fetched row
+
+public:
+    CParserInterfaceXLSX(CSalamanderZLIBAbstract* zlib);
+    virtual ~CParserInterfaceXLSX();
+
+    // 1 = ZIP that may be a workbook, 2 = OLE compound file with a workbook extension (encrypted
+    // workbook or legacy .xls), 0 = neither; *xlsxExtension is set for .xlsx/.xlsm/.xls names
+    static int CheckFile(const char* fileName, const BYTE* header, int headerLen, BOOL* xlsxExtension);
+
+    virtual const char* GetParserName() { return "xlsx"; }
+
+    virtual CParserStatusEnum OpenFile(const char* fileName);
+    virtual void CloseFile();
+
+    virtual BOOL GetFileInfo(HWND hEdit);
+    virtual DWORD GetRecordCount() { return RowCount; }
+    virtual DWORD GetFieldCount() { return ColumnCount; }
+    virtual BOOL GetFieldInfo(DWORD index, CFieldInfo* info);
+    virtual CParserStatusEnum FetchRecord(DWORD index);
+    virtual const char* GetCellText(DWORD index, size_t* textLen);
+    virtual const wchar_t* GetCellTextW(DWORD index, size_t* textLen);
+    virtual BOOL IsRecordDeleted() { return FALSE; }
+
+    virtual BOOL GetIsUnicode() { return TRUE; }
+    virtual BOOL GetIsUTF8() { return TRUE; }
+
+    virtual int GetTableCount() { return (int)Sheets.size(); }
+    virtual BOOL GetTableName(int index, wchar_t* name, int nameMax);
+    virtual int GetCurrentTable() { return CurrentSheet; }
+    virtual CParserStatusEnum SelectTable(int index);
+
+    virtual const char* GetLastErrorText() { return LastError.empty() ? NULL : LastError.c_str(); }
+
+private:
+    CParserStatusEnum Error(const char* reason);
+    // opens a ZIP part for reading with XmlLite; returns NULL (and sets LastError) on failure
+    IXmlReader* OpenXmlPart(const std::string& part);
+    // reads a .rels part: relationship Id -> (Type, resolved target part name)
+    BOOL ReadRelationships(const std::string& relsPart, const std::string& baseDir,
+                           std::map<std::wstring, std::pair<std::wstring, std::string>>& rels);
+    BOOL ReadWorkbook(const std::string& workbookPart);
+    BOOL ReadSharedStrings(const std::string& part);
+    BOOL ReadStyles(const std::string& part);
+    BOOL LoadSheet(int index);
+    void FreeSheet();
+};
