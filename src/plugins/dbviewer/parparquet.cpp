@@ -21,6 +21,7 @@
 #define PQ_MAX_THRIFT_DEPTH 32
 #define PQ_MAX_CELL_CHARS 32768
 #define PQ_MAX_HEX_BYTES 64
+#define PQ_MAX_DELTA_BLOCK (1u << 20) // values per DELTA_BINARY_PACKED block
 #ifdef _WIN64
 #define PQ_MAX_CHUNK ((unsigned __int64)1536 * 1024 * 1024)           // compressed column chunk read at once
 #define PQ_MAX_PAGE ((unsigned __int64)1024 * 1024 * 1024)            // uncompressed page
@@ -834,8 +835,10 @@ static const BYTE* DecodeDeltaBinaryPacked(const BYTE* p, const BYTE* end, size_
     unsigned __int64 miniblocks = t.Varint();
     unsigned __int64 total = t.Varint();
     __int64 first = t.I64();
-    if (!t.Ok || blockSize == 0 || miniblocks == 0 || miniblocks > blockSize || blockSize % 128 != 0 ||
-        (blockSize / miniblocks) % 32 != 0 || total > maxValues)
+    // The header comes from the file: bound it so that the miniblock size below (perMiniblock * 64 bits
+    // at most) cannot overflow and the bounds checks stay exact. Writers use small blocks (128 values).
+    if (!t.Ok || blockSize == 0 || blockSize > PQ_MAX_DELTA_BLOCK || miniblocks == 0 || miniblocks > blockSize / 32 ||
+        blockSize % 128 != 0 || (blockSize / miniblocks) % 32 != 0 || total > maxValues)
         return NULL;
     unsigned __int64 perMiniblock = blockSize / miniblocks;
     out.reserve(out.size() + (size_t)total);
