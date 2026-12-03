@@ -303,22 +303,31 @@ void CRendererWindow::OnGoto()
 
 void CRendererWindow::SetViewerTitle()
 {
+    // every part is appended with truncation: the file name, the code page name and the table name
+    // (taken from the file) together can be longer than the buffer
     char title[MAX_PATH + 300];
     if (Database.IsOpened())
     {
-        sprintf(title, "%s - %s", Database.GetFileName(), LoadStr(IDS_PLUGINNAME));
+        _snprintf_s(title, _TRUNCATE, "%s - %s", Database.GetFileName(), LoadStr(IDS_PLUGINNAME));
         if (UseCodeTable || Database.GetIsUnicode())
-            sprintf(title + strlen(title), " - [%s]", Coding);
+        {
+            size_t used = strlen(title);
+            _snprintf_s(title + used, sizeof(title) - used, _TRUNCATE, " - [%s]", Coding);
+        }
         wchar_t table[200];
         if (Database.GetTableCount() > 1 && Database.GetTableName(Database.GetCurrentTable(), table, _countof(table)))
         {
-            char tableA[200];
-            WideCharToMultiByte(CP_ACP, 0, table, -1, tableA, sizeof(tableA), NULL, NULL);
-            sprintf(title + strlen(title), " - %s", tableA);
+            table[_countof(table) - 1] = 0;
+            char tableA[3 * _countof(table) + 1]; // up to 3 bytes per UTF-16 unit (UTF-8 as the ANSI code page)
+            if (WideCharToMultiByte(CP_ACP, 0, table, -1, tableA, sizeof(tableA), NULL, NULL) == 0)
+                tableA[0] = 0;
+            tableA[sizeof(tableA) - 1] = 0;
+            size_t used = strlen(title);
+            _snprintf_s(title + used, sizeof(title) - used, _TRUNCATE, " - %s", tableA);
         }
     }
     else
-        sprintf(title, "%s", LoadStr(IDS_PLUGINNAME));
+        _snprintf_s(title, _TRUNCATE, "%s", LoadStr(IDS_PLUGINNAME));
 
     SetWindowText(GetParent(HWindow), title);
 }

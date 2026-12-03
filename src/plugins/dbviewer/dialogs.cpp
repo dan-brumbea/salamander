@@ -165,11 +165,14 @@ void CSelectTableDialog::Transfer(CTransferInfo& ti)
             for (i = 0; i < count; i++)
             {
                 wchar_t name[300];
-                char nameA[600];
+                char nameA[3 * _countof(name) + 1]; // up to 3 bytes per UTF-16 unit (UTF-8 as the ANSI code page)
                 if (!Database->GetTableName(i, name, _countof(name)))
                     name[0] = 0;
+                name[_countof(name) - 1] = 0;
                 // the dialog is ANSI: characters outside the code page are shown as '?'
-                WideCharToMultiByte(CP_ACP, 0, name, -1, nameA, sizeof(nameA), NULL, NULL);
+                if (WideCharToMultiByte(CP_ACP, 0, name, -1, nameA, sizeof(nameA), NULL, NULL) == 0)
+                    nameA[0] = 0;
+                nameA[sizeof(nameA) - 1] = 0;
                 SendMessage(hList, LB_ADDSTRING, 0, (LPARAM)nameA);
             }
             SendMessage(hList, LB_SETCURSEL, *Table, 0);
