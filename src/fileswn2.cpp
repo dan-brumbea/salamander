@@ -1635,6 +1635,26 @@ void CFilesWindow::InvalidateChangesInPanelWeHaveNewListing()
     }
 }
 
+// Checks with a single FindFirstFile call whether 'path' can still be listed, the same way
+// ReadDirectory lists it (an empty directory, e.g. an empty drive root, still counts as listable).
+// Used to notice that the directory shown in the panel is being deleted, without listing it all.
+static BOOL CanStillListPanelDirectory(const char* path)
+{
+    char s[MAX_PATH + 10];
+    lstrcpyn(s, path, MAX_PATH + 10);
+    if (!SalPathAppend(s, "*", MAX_PATH + 10))
+        return TRUE; // cannot build the mask: do not claim the directory is gone
+    WIN32_FIND_DATA data;
+    HANDLE search = HANDLES_Q(FindFirstFile(s, &data));
+    if (search == INVALID_HANDLE_VALUE)
+    {
+        DWORD err = GetLastError();
+        return err == ERROR_FILE_NOT_FOUND || err == ERROR_NO_MORE_FILES;
+    }
+    HANDLES(FindClose(search));
+    return TRUE;
+}
+
 BOOL CFilesWindow::ChangePathToDisk(HWND parent, const char* path, int suggestedTopIndex,
                                     const char* suggestedFocusName, BOOL* noChange,
                                     BOOL refreshListBox, BOOL canForce, BOOL isRefresh, int* failReason,
@@ -1802,10 +1822,10 @@ BOOL CFilesWindow::ChangePathToDisk(HWND parent, const char* path, int suggested
             BOOL cannotList;
             cannotList = !CommonRefresh(parent, suggestedTopIndex, suggestedFocusName, refreshListBox, TRUE, isRefresh);
             if (isRefresh && !cannotList && GetMonitorChanges() && !AutomaticRefresh)
-            {                                                                                                                // auto-refresh failure; we verify whether the directory displayed in the panel is being deleted (happened to me while deleting through the network from another machine) ... If ignored, the panel will never refresh (because auto-refresh is broken)
-                Sleep(400);                                                                                                  // pause briefly so the directory deletion can proceed far enough for listing to fail
-                                                                                                                             //        TRACE_I("Calling CommonRefresh again... (unable to receive change notifications, first listing was OK, but maybe current directory is being deleted)");
-                cannotList = !CommonRefresh(parent, suggestedTopIndex, suggestedFocusName, refreshListBox, TRUE, isRefresh); // repeat the listing; this one should fail
+            {                                                        // auto-refresh failure; we verify whether the directory displayed in the panel is being deleted (happened to me while deleting through the network from another machine) ... If ignored, the panel will never refresh (because auto-refresh is broken)
+                Sleep(400);                                          // pause briefly so the directory deletion can proceed far enough for listing to fail
+                                                                     //        TRACE_I("Calling CommonRefresh again... (unable to receive change notifications, first listing was OK, but maybe current directory is being deleted)");
+                cannotList = !CanStillListPanelDirectory(GetPath()); // a cheap probe instead of listing the whole directory again
             }
             if (cannotList)
             { // the selected path can't be listed ("access denied" or low_memory) or it was already deleted

@@ -652,7 +652,11 @@ void DropEnd(BOOL drop, BOOL shortcuts, void* param, BOOL ownRutine, BOOL isFake
         BOOL again = TRUE; // keep loading while files are still appearing
         int numLeft = MainWindow->LeftPanel->NumberOfItemsInCurDir;
         int numRight = MainWindow->RightPanel->NumberOfItemsInCurDir;
-        while (again)
+        // This runs on the UI thread: wait at most a few passes. A long Explorer copy (or a folder
+        // that changes constantly) would otherwise block the window until it finishes.
+        const int MAX_DROP_WAIT_PASSES = 5;
+        int passes = 0;
+        while (again && passes++ < MAX_DROP_WAIT_PASSES)
         {
             again = FALSE;
             Sleep(shortcuts ? 333 : 1000); // they run in another thread, give them time
