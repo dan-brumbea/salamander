@@ -155,6 +155,8 @@
     </ClCompile>
     <ClCompile Include="..\parser.cpp">
     </ClCompile>
+    <ClCompile Include="..\parjson.cpp">
+    </ClCompile>
     <ClCompile Include="..\parsqlite.cpp">
     </ClCompile>
     <ClCompile Include="..\precomp.cpp">

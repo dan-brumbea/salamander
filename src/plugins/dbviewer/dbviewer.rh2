@@ -167,6 +167,15 @@
 #define IDS_FINFO_TABLECOUNT       11174
 #define IDS_FINFO_TABLE            11175
 #define IDS_FINFO_VIEW             11176
+#define IDS_FINFO_FORMAT           11177
+#define IDS_JSON_LINES             11178
+#define IDS_JSON_ARRAY             11179
+#define IDS_JSON_OBJECT            11180
+#define IDS_JSON_VALUE_COLUMN      11181
+#define IDS_JSON_ROOT_TABLE        11182
+#define IDS_JSON_ERR_SYNTAX        11183
+#define IDS_JSON_ERR_EOF           11184
+#define IDS_FINFO_SKIPPEDFIELDS    11185
 
 // Coding
 #define IDS_CODING_MENU            11190

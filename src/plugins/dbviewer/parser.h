@@ -288,3 +288,109 @@ private:
     CParserStatusEnum ExtendRowidIndex(DWORD block); // makes BlockFirstRowid cover 'block'
     void ReadRowIntoCache(DWORD rowInBlock);
 };
+
+//****************************************************************************
+//
+// CParserInterfaceJSON
+//
+// JSON files, read as UTF-8:
+// - JSON Lines (one value per line): each non-empty line is a record
+// - a top-level array: each element is a record
+// - a top-level object: each member whose value is an array is a table of records; an object
+//   without such members is a single record
+// Opening scans the file once, recording where each record starts and ends and collecting the
+// columns (the union of the object keys, in first-seen order). Rows are parsed again when they are
+// fetched. Non-object records (and invalid JSON Lines) are shown in a "(value)" column.
+//
+
+#define JSON_MAX_COLUMNS 1000
+
+class CParserInterfaceJSON : public CParserInterfaceAbstract
+{
+public:
+    enum CMode
+    {
+        jmLines,
+        jmArray,
+        jmObject,
+    };
+
+private:
+    struct CSpan
+    {
+        unsigned __int64 Offset;
+        DWORD Length;
+    };
+    struct CColumn
+    {
+        std::wstring Name;
+        BOOL Numeric; // every non-null value seen is a number
+        int TextMax;  // longest value seen (bytes, up to 50)
+    };
+    struct CTable
+    {
+        std::wstring Name;
+        std::vector<CSpan> Rows;
+        std::vector<CColumn> Columns;
+        std::map<std::string, int> Keys; // key (UTF-8, as in the file) -> column index
+        int ValueColumn;                 // index of the "(value)" column, or -1
+        int SkippedColumns;              // keys beyond JSON_MAX_COLUMNS
+    };
+
+    HANDLE File;
+    char FileName[MAX_PATH];
+    unsigned __int64 FileSize;
+    CMode Mode;
+    std::string LastError;
+    std::vector<CTable> Tables;
+    int CurrentTable;
+
+    // read-ahead buffer for fetching rows
+    std::string ReadBuffer;
+    unsigned __int64 ReadBufferOffset;
+
+    std::string Record;              // bytes of the fetched record
+    std::vector<std::wstring> Cells; // cells of the fetched record
+
+public:
+    CParserInterfaceJSON();
+    virtual ~CParserInterfaceJSON();
+
+    // TRUE if the file should be tried as JSON: a JSON extension, or content starting with '{' or '['
+    static BOOL IsJSONCandidate(const char* fileName, const BYTE* header, int headerLen, BOOL* jsonExtension);
+
+    virtual const char* GetParserName() { return "json"; }
+
+    virtual CParserStatusEnum OpenFile(const char* fileName);
+    virtual void CloseFile();
+
+    virtual BOOL GetFileInfo(HWND hEdit);
+    virtual DWORD GetRecordCount();
+    virtual DWORD GetFieldCount();
+    virtual BOOL GetFieldInfo(DWORD index, CFieldInfo* info);
+    virtual CParserStatusEnum FetchRecord(DWORD index);
+    virtual const char* GetCellText(DWORD index, size_t* textLen);
+    virtual const wchar_t* GetCellTextW(DWORD index, size_t* textLen);
+    virtual BOOL IsRecordDeleted() { return FALSE; }
+
+    virtual BOOL GetIsUnicode() { return TRUE; }
+    virtual BOOL GetIsUTF8() { return TRUE; }
+
+    virtual int GetTableCount() { return (int)Tables.size(); }
+    virtual BOOL GetTableName(int index, wchar_t* name, int nameMax);
+    virtual int GetCurrentTable() { return CurrentTable; }
+    virtual CParserStatusEnum SelectTable(int index);
+
+    virtual const char* GetLastErrorText() { return LastError.empty() ? NULL : LastError.c_str(); }
+
+private:
+    CParserStatusEnum Scan(unsigned __int64 dataStart, BOOL jsonLinesExtension);
+    CParserStatusEnum ScanLines(unsigned __int64 dataStart);
+    CParserStatusEnum ScanStructure(unsigned __int64 dataStart);
+    // registers a record: its span, and its keys as columns; 'bytes' holds the record, or only its
+    // start if it is longer than JSON_MAX_RECORD_SIZE (then it is shown as a raw value)
+    void AddRecord(CTable& table, unsigned __int64 offset, unsigned __int64 length, const std::string& bytes);
+    int FindOrAddColumn(CTable& table, const char* key, size_t keyLen);
+    BOOL ReadSpan(const CSpan& span, std::string& out);
+    CParserStatusEnum SyntaxError(unsigned __int64 offset);
+};

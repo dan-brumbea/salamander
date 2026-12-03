@@ -45,7 +45,7 @@ CSalamanderGUIAbstract* SalamanderGUI = NULL;
 CWindowQueue ViewerWindowQueue("DBViewer Viewers"); // list of all viewer windows
 CThreadQueue ThreadQueue("DBViewer Viewers");       // list of all window threads
 
-#define CURRENT_CONFIG_VERSION 1 // 1: SQLite extensions registered
+#define CURRENT_CONFIG_VERSION 2 // 1: SQLite extensions registered, 2: JSON extensions registered
 const char* CONFIG_VERSION = "Version";
 const char* CONFIG_USECUSTOMFONT = "Use Custom Font";
 const char* CONFIG_LOGFONT = "LogFont";
@@ -579,12 +579,14 @@ void CPluginInterface::Configuration(HWND parent)
 void CPluginInterface::Connect(HWND parent, CSalamanderConnectAbstract* salamander)
 {
     CALL_STACK_MESSAGE1("CPluginInterface::Connect(,)");
-    salamander->AddViewer("*.csv;*.dbf;*.sqlite;*.sqlite3;*.db3", FALSE); // default (plugin installation), otherwise Salamander ignores it
+    salamander->AddViewer("*.csv;*.dbf;*.sqlite;*.sqlite3;*.db3;*.json;*.jsonl;*.ndjson", FALSE); // default (plugin installation), otherwise Salamander ignores it
 
     // extensions added in later versions (forced, so existing installations get them too)
     // ("*.db" is not registered: many unrelated files use it, e.g. Thumbs.db; users can add it)
     if (ConfigVersion < 1)
         salamander->AddViewer("*.sqlite;*.sqlite3;*.db3", TRUE);
+    if (ConfigVersion < 2)
+        salamander->AddViewer("*.json;*.jsonl;*.ndjson", TRUE);
 }
 
 CPluginInterfaceForViewerAbstract*

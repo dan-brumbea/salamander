@@ -53,6 +53,20 @@ CDatabase::CreateParser(const char* fileName, CParserStatusEnum* status)
         return parser;
     }
 
+    // JSON: by extension, or by content starting with '{' or '['; text that only looks like JSON
+    // falls through to the formats below
+    BOOL jsonExtension;
+    if (CParserInterfaceJSON::IsJSONCandidate(fileName, header, headerLen, &jsonExtension))
+    {
+        parser = new CParserInterfaceJSON();
+        if (parser == NULL)
+            return NULL;
+        *status = parser->OpenFile(fileName);
+        if (*status == psOK || jsonExtension) // a .json file that fails shows the JSON error
+            return parser;
+        delete parser;
+    }
+
     // try to open the file as a DBF
     parser = new CParserInterfaceDBF();
     if (parser == NULL)
