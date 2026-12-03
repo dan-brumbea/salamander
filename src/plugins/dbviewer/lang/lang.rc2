@@ -15,7 +15,7 @@
 STRINGTABLE
 {
  IDS_PLUGINNAME, "Database Viewer"
- IDS_PLUGIN_DESCRIPTION, "Display dBase, FoxPro and CSV database files."
+ IDS_PLUGIN_DESCRIPTION, "Display dBase, FoxPro, CSV, SQLite, JSON, Excel and Parquet files."
  IDS_ABOUT, "About Plugin"
  IDS_OPENED_WINDOWS, "Some Database Viewer windows are opened. Do you want to close them?"
 
@@ -124,7 +124,7 @@ STRINGTABLE
  IDS_MENU_FILE_OPEN, "&Open...\tCtr+O"
  IDS_MENU_FILE_REFRESH, "&Refresh\tCtr+R"
  IDS_MENU_FILE_PROPERTIES, "Prop&erties...\tCtrl+F1"
- IDS_MENU_FILE_SELECT_TABLE, "Select &Table...\tCtrl+T"
+ IDS_MENU_FILE_SELECT_TABLE, "&Select Table...\tCtrl+T"
  IDS_MENU_FILE_OTHER, "O&ther Files"
  IDS_MENU_FILE_PREV, "&Previous\tBackspace"
  IDS_MENU_FILE_NEXT, "&Next\tSpace"
