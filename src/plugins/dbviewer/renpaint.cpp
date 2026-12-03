@@ -247,7 +247,7 @@ void CRendererWindow::PaintBody(HDC hDC, HRGN hUpdateRgn, const RECT* clipRect, 
                             r.right = x + column->Width - 1;
 
                             size_t textLen;
-                            SIZE sz;
+                            SIZE sz = {0, 0};
                             LPCSTR text;
                             LPCWSTR textW;
 
@@ -263,13 +263,15 @@ void CRendererWindow::PaintBody(HDC hDC, HRGN hUpdateRgn, const RECT* clipRect, 
                                     CodeCharacters(textBuffer, textLen);
                                 }
 
-                                // measure the text width
-                                GetTextExtentPoint32A(hDC, textBuffer, (int)textLen, &sz);
+                                // measure the text width (only right-aligned columns need it)
+                                if (!column->LeftAlign)
+                                    GetTextExtentPoint32A(hDC, textBuffer, (int)textLen, &sz);
                             }
                             else
                             {
                                 textW = Database.GetCellTextW(column, &textLen);
-                                GetTextExtentPoint32W(hDC, textW, (int)textLen, &sz);
+                                if (!column->LeftAlign)
+                                    GetTextExtentPoint32W(hDC, textW, (int)textLen, &sz);
                             }
 
                             // draw the text

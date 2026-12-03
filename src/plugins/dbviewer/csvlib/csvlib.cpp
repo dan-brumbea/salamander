@@ -171,6 +171,7 @@ CCSVParser<CChar>::CCSVParser(const char* filename,
     __int64 rowSeek = 0; // row position within the file
 
     Buffer = NULL;
+    NextReadPos = -1;
 
     File = fopen(filename, "rb");
     if (File == NULL)
@@ -179,6 +180,9 @@ CCSVParser<CChar>::CCSVParser(const char* filename,
         //Status = CSVE_FILE_NOT_FOUND;
         return;
     }
+    // the whole file is scanned once here, and Find/Copy then read rows one after another:
+    // a larger stdio buffer than the default 4 KB means far fewer ReadFile calls
+    setvbuf(File, NULL, _IOFBF, 256 * 1024);
 
     // retrieve the file size
     fseek(File, 0, SEEK_END);
@@ -727,11 +731,13 @@ CCSVParser<CChar>::FetchRecord(DWORD index)
         }
     }
     __int64 pos = Rows[index] * sizeof(CChar);
-    fsetpos(File, &pos);
+    if (pos != NextReadPos) // reading rows in order (Find, Copy) continues where the last read ended
+        fsetpos(File, &pos);
 
     __int64 end = (int)index < Rows.Count - 1 ? Rows[index + 1] : FileSize;
     size_t lineLen = (size_t)min(BufferSize, (end - Rows[index]));
     size_t bytesRead = fread(Buffer, sizeof(CChar), lineLen, File);
+    NextReadPos = pos + (__int64)(bytesRead * sizeof(CChar));
     if (bIsBigEndian && (sizeof(CChar) == 2))
         SwapWords((char*)Buffer, bytesRead);
     lineLen = min(lineLen, bytesRead); // the file might have changed and the row may no longer exist
@@ -885,6 +891,8 @@ void* CCSVParserUTF8::GetCellText(DWORD index, size_t* textLen)
     LPCSTR text = (LPCSTR)parser.GetCellText(index, textLen);
     if (!text)
         return NULL;
+    if (*textLen == 0)
+        return (char*)Buffer; // empty cell: MultiByteToWideChar would fail twice and give the same result
 
     int len = MultiByteToWideChar(CP_UTF8, 0, text, (int)*textLen, Buffer, BufferSize);
     if (len <= 0)

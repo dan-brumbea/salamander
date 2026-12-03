@@ -61,6 +61,9 @@ cDBF::cDBF(const char* filename, BOOL readOnly) : fields(NULL), status(DBFE_OK),
         status = DBFE_FILE_NOT_FOUND;
         return;
     }
+    // records are read one by one (Find and Copy read them all): use a larger stdio buffer than the
+    // default 4 KB so that sequential access needs far fewer ReadFile calls
+    setvbuf(f, NULL, _IOFBF, 256 * 1024);
 
     nBytesRead = (unsigned long)fread(&fhdr, sizeof(DBFFILE_HDR), 1, f);
     if (1 != nBytesRead)
@@ -411,7 +414,7 @@ cDBF::~cDBF(void)
         U8 tmp;
 
         /* Write out the terminator to be sure it exists */
-        fseek(f, hdr.headerSize + hdr.recordsCnt * hdr.recordSize, SEEK_SET);
+        _fseeki64(f, (__int64)hdr.headerSize + (__int64)hdr.recordsCnt * hdr.recordSize, SEEK_SET);
         tmp = 0x1a;
         fwrite(&tmp, 1, 1, f);
 
@@ -451,7 +454,7 @@ eDBFStatus cDBF::GetRecord(U32 index, char* data)
 {
     if (index != currField)
     {
-        if (fseek(f, hdr.headerSize + index * hdr.recordSize, SEEK_SET))
+        if (_fseeki64(f, (__int64)hdr.headerSize + (__int64)index * hdr.recordSize, SEEK_SET))
         {
             currField = -1;
             return DBFE_SEEK_ERROR;
@@ -482,7 +485,7 @@ eDBFStatus cDBF::PutRecord(U32 index, char* data)
 {
     if (index != currField)
     {
-        if (fseek(f, hdr.headerSize + index * hdr.recordSize, SEEK_SET))
+        if (_fseeki64(f, (__int64)hdr.headerSize + (__int64)index * hdr.recordSize, SEEK_SET))
         {
             currField = -1;
             return DBFE_SEEK_ERROR;
@@ -511,7 +514,7 @@ eDBFStatus cDBF::AppendRecord(char* data)
 {
     if (hdr.recordsCnt != currField)
     {
-        if (fseek(f, hdr.headerSize + hdr.recordsCnt * hdr.recordSize, SEEK_SET))
+        if (_fseeki64(f, (__int64)hdr.headerSize + (__int64)hdr.recordsCnt * hdr.recordSize, SEEK_SET))
         {
             currField = -1;
             return DBFE_SEEK_ERROR;

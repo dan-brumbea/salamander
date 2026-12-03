@@ -96,6 +96,7 @@ class CCSVParser : public CCSVParserCore
 {
 private:
     CChar* Buffer;
+    __int64 NextReadPos; // file position where the last FetchRecord read ended (-1 = unknown)
     CChar Separator;
     bool bIsBigEndian; // Actually used only when CChar is wchar_t
 
