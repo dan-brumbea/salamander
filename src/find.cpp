@@ -712,8 +712,17 @@ protected:
     // (BYTE*)data->Group
     // the method returns FALSE on read errors or when the user aborts the operation
     // (then, the variable data->StopSearch is set to TRUE)
+    // 'maxBytes' limits how much of the file is hashed (0 = the whole file)
     BOOL GetMD5Digest(CGrepData* data, CFoundFilesData* file,
-                      int* progress, CQuadWord* readSize, const CQuadWord* totalSize);
+                      int* progress, CQuadWord* readSize, const CQuadWord* totalSize, DWORD maxBytes);
+
+    // Computes MD5 digests of the candidates (newest digests go to (BYTE*)file->Group).
+    // headPass == TRUE: hashes at most DUPLICATES_HEAD_SIZE bytes of every non-empty file (files that
+    //   small get their complete digest). headPass == FALSE: hashes the whole content of the files
+    //   larger than DUPLICATES_HEAD_SIZE. Files that cannot be read are removed from the array.
+    // Returns FALSE if the user stopped the search: unprocessed files, and files left with only a
+    // partial digest, are removed, so the remaining ones can still be reported correctly.
+    BOOL HashCandidates(CGrepData* data, BOOL headPass);
 };
 
 int CDuplicateCandidates::CompareFunc(CFoundFilesData* f1, CFoundFilesData* f2,
@@ -816,10 +825,12 @@ LABEL_QuickSort:
     }
 }
 
-#define DUPLICATES_BUFFER_SIZE 16384 // buffer size for MD5 calculation
+#define DUPLICATES_BUFFER_SIZE 65536 // buffer size for MD5 calculation
+#define DUPLICATES_HEAD_SIZE 65536   // the first pass hashes only this many bytes of each file
 
 BOOL CDuplicateCandidates::GetMD5Digest(CGrepData* data, CFoundFilesData* file,
-                                        int* progress, CQuadWord* readSize, const CQuadWord* totalSize)
+                                        int* progress, CQuadWord* readSize, const CQuadWord* totalSize,
+                                        DWORD maxBytes)
 {
     // build full path to the file
     char fullPath[MAX_PATH];
@@ -835,11 +846,15 @@ BOOL CDuplicateCandidates::GetMD5Digest(CGrepData* data, CFoundFilesData* file,
     {
         BYTE buffer[DUPLICATES_BUFFER_SIZE];
         MD5 context;
-        DWORD read; // number of bytes that were actually read
+        DWORD read;       // number of bytes that were actually read
+        DWORD hashed = 0; // number of bytes hashed so far (to respect 'maxBytes')
         while (TRUE)
         {
+            DWORD toRead = DUPLICATES_BUFFER_SIZE;
+            if (maxBytes != 0 && maxBytes - hashed < toRead)
+                toRead = maxBytes - hashed;
             // read a segment from file 'file' into 'buffer'
-            if (!ReadFile(hFile, buffer, DUPLICATES_BUFFER_SIZE, &read, NULL))
+            if (!ReadFile(hFile, buffer, toRead, &read, NULL))
             {
                 // error reading the file
                 DWORD err = GetLastError();
@@ -881,8 +896,9 @@ BOOL CDuplicateCandidates::GetMD5Digest(CGrepData* data, CFoundFilesData* file,
                 }
             }
 
-            // if fewer bytes were read than the buffer size, we are done
-            if (read != DUPLICATES_BUFFER_SIZE)
+            hashed += read;
+            // if fewer bytes were read than requested, or the limit was reached, we are done
+            if (read != toRead || (maxBytes != 0 && hashed >= maxBytes))
                 break;
         }
         HANDLES(CloseHandle(hFile));
@@ -1001,6 +1017,64 @@ void CDuplicateCandidates::SetGroupByDifferentFlag()
     }
 }
 
+BOOL CDuplicateCandidates::HashCandidates(CGrepData* data, BOOL headPass)
+{
+    const CQuadWord headSize(DUPLICATES_HEAD_SIZE, 0);
+    int i;
+
+    // total number of bytes this pass reads (for progress)
+    CQuadWord totalSize(0, 0);
+    for (i = 0; i < Count; i++)
+    {
+        const CQuadWord& size = At(i)->Size;
+        if (headPass)
+            totalSize += size > headSize ? headSize : size;
+        else if (size > headSize)
+            totalSize += size;
+    }
+
+    CQuadWord readSize(0, 0);
+    int progress = -1;
+    for (i = Count - 1; i >= 0; i--)
+    {
+        CFoundFilesData* file = At(i);
+        if (headPass ? file->Size > CQuadWord(0, 0) : file->Size > headSize)
+        {
+            if (!GetMD5Digest(data, file, &progress, &readSize, &totalSize, headPass ? DUPLICATES_HEAD_SIZE : 0))
+            {
+                if (data->StopSearch)
+                {
+                    // the user wants to stop searching: trim the unprocessed items
+                    Delete(0, i + 1);
+                    if (headPass)
+                    {
+                        // files larger than the head have only a partial digest: they cannot be reported
+                        int kept = 0;
+                        int j;
+                        for (j = 0; j < Count; j++)
+                        {
+                            if (At(j)->Size > headSize)
+                            {
+                                delete At(j); // the array owns its items (dtDelete)
+                                At(j) = NULL;
+                            }
+                            else
+                                At(kept++) = At(j);
+                        }
+                        if (kept < Count)
+                            Detach(kept, Count - kept);
+                    }
+                    return FALSE; // show at least the duplicates found so far
+                }
+                // an error occurred during reading the file but the user wants to continue
+                // exclude the file from candidates
+                Delete(i);
+            }
+        }
+    }
+    return TRUE;
+}
+
 void CDuplicateCandidates::Examine(CGrepData* data)
 {
     if (Count == 0)
@@ -1062,35 +1136,14 @@ void CDuplicateCandidates::Examine(CGrepData* data)
                     file->Group = 0;
             }
 
-            // determine total file size for progress
-            CQuadWord totalSize(0, 0);
-            for (i = 0; i < Count; i++)
-                totalSize += At(i)->Size;
-
-            // retrieve the MD5 digest of files
-            CQuadWord readSize(0, 0);
-            int progress = -1;
-            for (i = Count - 1; i >= 0; i--)
+            // Files whose first bytes differ cannot be duplicates: hash only the head of each file
+            // first, drop the files whose head is unique, and read the rest of the survivors only then.
+            // Same-size files that are not duplicates (typical for photos and videos) are not read to the end.
+            if (HashCandidates(data, TRUE) && Count > 0)
             {
-                CFoundFilesData* file = At(i);
-                if (file->Size > CQuadWord(0, 0))
-                {
-                    if (!GetMD5Digest(data, file, &progress, &readSize, &totalSize))
-                    {
-                        if (data->StopSearch)
-                        {
-                            // the user wants to stop searching
-                            // trim the unprocessed items
-                            int j;
-                            for (j = 0; j <= i; j++)
-                                Delete(0);
-                            break; // show at least the duplicates found so far
-                        }
-                        // an error occurred during reading the file but the user wants to continue
-                        // exclude the file from candidates
-                        Delete(i);
-                    }
-                }
+                QuickSort(0, Count - 1, byName, bySize, TRUE);
+                RemoveSingleFiles(byName, bySize, TRUE);
+                HashCandidates(data, FALSE);
             }
 
             // search finished, preparing results
