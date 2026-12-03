@@ -12,6 +12,6 @@ File references are relative to the repository root.
 | 04 | [Plugin catalog](04-plugin-catalog.md) | see which plugins exist, what they do, and which ones build |
 | 05 | [Build & tooling](05-build-and-tooling.md) | build, run, sign, translate, and format the code |
 | 06 | [Common libraries](06-common-libraries.md) | use the in-house containers, strings, tracing, and the WinLib window framework |
-| 10 | [DBViewer plugin deep dive](10-dbviewer-plugin.md) | work on the `.dbf` / `.csv` viewer |
+| 10 | [DBViewer plugin deep dive](10-dbviewer-plugin.md) | work on the table viewer (`.dbf`, `.csv`, SQLite, JSON, Excel, Parquet), add a format, or check its limits |
 | 11 | [DBViewer as a standalone app](11-dbviewer-standalone.md) | compare the options for running DBViewer without Salamander, with a work breakdown |
 | 20 | [Performance review](20-performance-review.md) | pick performance work: known slow spots, quick wins, incidental bugs, and what is already well optimized |

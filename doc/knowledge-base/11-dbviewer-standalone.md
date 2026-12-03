@@ -6,7 +6,12 @@ plugins to extract:
 - Its two format engines (`dbflib`, `csvlib`) already have no dependency on Salamander.
 - Its window code is built on `winliblt` (plain Win32).
 - It talks to the host through **about 45 calls** across six interfaces, all listed in
-  [10-dbviewer-plugin.md §3](10-dbviewer-plugin.md#3-dependency-on-the-salamander-host-exhaustive).
+  [10-dbviewer-plugin.md §5](10-dbviewer-plugin.md#5-dependency-on-the-salamander-host-exhaustive).
+
+> Update (`dbviewer/formats` branch): the SQLite, JSON, Excel and Parquet parsers add two host
+> dependencies, both easy to replace: `SalGeneral->GetSalamanderZLIB()` (link zlib directly) and
+> Salamander's `utils\sqlite.dll` (ship or link SQLite). XmlLite and the vendored zstd come with
+> Windows and the plugin. See [10-dbviewer-plugin.md §5](10-dbviewer-plugin.md#5-dependency-on-the-salamander-host-exhaustive).
 
 Only two areas take real work:
 
