@@ -108,7 +108,6 @@ STRINGTABLE
  IDS_PARQUET_EXTERNAL, "(data in another file)"
  IDS_PARQUET_DAMAGED, "(damaged data)"
  IDS_PARQUET_TOO_LARGE, "(row group too large)"
- IDS_PARQUET_NESTED, "(nested)"
  IDS_PARQUET_FORMAT, "Apache Parquet"
  IDS_FINFO_CREATEDBY, "Created by"
  IDS_FINFO_ROWGROUPS, "Row groups"

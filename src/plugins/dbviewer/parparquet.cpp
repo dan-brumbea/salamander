@@ -23,6 +23,11 @@
 #define PQ_MAX_HEX_BYTES 64
 #define PQ_MAX_DELTA_BLOCK (1u << 20) // values per DELTA_BINARY_PACKED block
 #ifdef _WIN64
+#define PQ_MAX_GROUP_ROWS ((unsigned __int64)1 << 26) // rows of one row group
+#else
+#define PQ_MAX_GROUP_ROWS ((unsigned __int64)1 << 24)
+#endif
+#ifdef _WIN64
 #define PQ_MAX_CHUNK ((unsigned __int64)1536 * 1024 * 1024)           // compressed column chunk read at once
 #define PQ_MAX_PAGE ((unsigned __int64)1024 * 1024 * 1024)            // uncompressed page
 #define PQ_MAX_GROUP_BYTES ((unsigned __int64)6 * 1024 * 1024 * 1024) // decoded row group
@@ -298,6 +303,7 @@ struct CPqLeaf
     int IntBits;  // unsigned integers: 8, 16, 32, 64
     int MaxDef;
     int MaxRep;
+    std::vector<int> RepDef; // definition level of each repeated ancestor (outermost first; MaxRep entries)
 };
 
 struct CPqChunk
@@ -711,9 +717,11 @@ struct CPqColumn
     std::vector<DWORD> RowValue; // per row: value index + 1, 0 = null
     CPqValues Values;
     CPqValues Dictionary;
-    std::string Bytes;  // byte array data of values and dictionary
-    std::wstring Error; // shown in every cell if the column could not be read
-    BOOL Nested;
+    std::string Bytes;      // byte array data of values and dictionary
+    std::wstring Error;     // shown in every cell if the column could not be read
+    BOOL Nested;            // inside a list or map: each row is shown as text built by CNestedBuilder
+    std::string NestedText; // UTF-8 text of the rows of a nested column
+    std::vector<DWORD> NestedOff, NestedLen;
 };
 
 struct CParquetState
@@ -1309,9 +1317,10 @@ CParserInterfaceParquet::OpenFile(const char* fileName)
         int Remaining;
         int Def, Rep;
         std::string Prefix;
+        std::vector<int> RepDef; // definition levels of the repeated nodes on the path
     };
     std::vector<CLevel> stack;
-    stack.push_back({schema[0].NumChildren, 0, 0, ""});
+    stack.push_back({schema[0].NumChildren, 0, 0, "", std::vector<int>()});
     for (size_t i = 1; i < schema.size() && !stack.empty(); i++)
     {
         const CSchemaElement& e = schema[i];
@@ -1319,9 +1328,17 @@ CParserInterfaceParquet::OpenFile(const char* fileName)
         int def = parent.Def + (e.Repetition != 0 ? 1 : 0);
         int rep = parent.Rep + (e.Repetition == 2 ? 1 : 0);
         std::string name = parent.Prefix.empty() ? e.Name : parent.Prefix + "." + e.Name;
+        std::vector<int> repDef = parent.RepDef;
+        if (e.Repetition == 2)
+            repDef.push_back(def);
         parent.Remaining--;
+        if (rep > 16) // deeper nesting than any real schema: not shown
+        {
+            CloseFile();
+            return ParquetError(S, "the schema is nested too deeply");
+        }
         if (e.NumChildren > 0)
-            stack.push_back({e.NumChildren, def, rep, name});
+            stack.push_back({e.NumChildren, def, rep, name, repDef});
         else
         {
             CPqLeaf leaf;
@@ -1334,6 +1351,7 @@ CParserInterfaceParquet::OpenFile(const char* fileName)
             leaf.IntBits = e.IntBits;
             leaf.MaxDef = def;
             leaf.MaxRep = rep;
+            leaf.RepDef = repDef;
             if (!e.LogicalSet) // older files: converted types
             {
                 switch (e.Converted)
@@ -1464,6 +1482,181 @@ static BOOL Decompress(CParquetState* s, int codec, const BYTE* src, size_t srcL
     return FALSE;
 }
 
+static std::wstring FormatValue(CParquetState* s, const CPqLeaf& leaf, const CPqColumn& col, size_t index, BOOL* isText = NULL);
+
+#define PQ_MAX_NESTED_ROW_TEXT 4096  // bytes of text kept per row of a nested column
+#define PQ_MAX_PAGE_SLOTS (1u << 26) // level entries in one data page
+
+// Builds the text of each row of a nested column from its repetition and definition levels (record
+// assembly for one leaf column): lists as [a, b], an empty list as [], a missing list or element as
+// null, strings quoted as in JSON. A row whose top-level list is missing is shown as an empty cell.
+// Map keys and map values are separate leaf columns, so each shows as a list.
+struct CNestedBuilder
+{
+    CParquetState* S;
+    const CPqLeaf& Leaf;
+    CPqColumn& Col;
+    unsigned __int64 Rows;
+    __int64 Row;      // current row, -1 before the first
+    std::string Text; // text of the current row (UTF-8)
+    int Open;         // lists opened in Text
+    size_t NextValue; // next decoded value of the column
+    BOOL Truncated;
+
+    CNestedBuilder(CParquetState* s, const CPqLeaf& leaf, CPqColumn& col, unsigned __int64 rows)
+        : S(s), Leaf(leaf), Col(col), Rows(rows), Row(-1), Open(0), NextValue(0), Truncated(FALSE)
+    {
+        Col.NestedOff.assign((size_t)rows, 0);
+        Col.NestedLen.assign((size_t)rows, 0);
+    }
+
+    void Append(const char* s, size_t len)
+    {
+        if (Truncated)
+            return;
+        if (Text.size() + len > PQ_MAX_NESTED_ROW_TEXT)
+        {
+            Truncated = TRUE;
+            return;
+        }
+        Text.append(s, len);
+    }
+    void Append(const char* s) { Append(s, strlen(s)); }
+
+    void AppendValue()
+    {
+        BOOL isText = FALSE;
+        std::wstring w = FormatValue(S, Leaf, Col, NextValue++, &isText);
+        std::string u;
+        int n = WideCharToMultiByte(CP_UTF8, 0, w.c_str(), (int)w.size(), NULL, 0, NULL, NULL);
+        if (n > 0)
+        {
+            u.resize(n);
+            WideCharToMultiByte(CP_UTF8, 0, w.c_str(), (int)w.size(), &u[0], n, NULL, NULL);
+        }
+        if (!isText)
+        {
+            Append(u.data(), u.size());
+            return;
+        }
+        std::string q = "\"";
+        for (char c : u)
+        {
+            BYTE b = (BYTE)c;
+            if (c == '"' || c == '\\')
+            {
+                q += '\\';
+                q += c;
+            }
+            else if (c == '\n')
+                q += "\\n";
+            else if (c == '\r')
+                q += "\\r";
+            else if (c == '\t')
+                q += "\\t";
+            else if (c == '\b')
+                q += "\\b";
+            else if (c == '\f')
+                q += "\\f";
+            else if (b < 0x20)
+            {
+                char esc[8];
+                _snprintf_s(esc, _TRUNCATE, "\\u%04x", b);
+                q += esc;
+            }
+            else
+                q += c;
+        }
+        q += '"';
+        Append(q.data(), q.size());
+    }
+
+    // stores the finished row; returns FALSE if the text no longer fits the column's storage
+    BOOL FinishRow()
+    {
+        if (Row < 0 || (unsigned __int64)Row >= Rows)
+            return TRUE;
+        while (Open > 0)
+        {
+            Append("]");
+            Open--;
+        }
+        if (Text == "null")
+            Text.clear(); // the list itself is missing: an empty cell, as for other columns
+        if (Truncated)
+            Text += "\xE2\x80\xA6"; // ellipsis
+        if (Col.NestedText.size() + Text.size() > 0xFFFFFFF0)
+            return FALSE;
+        Col.NestedOff[(size_t)Row] = (DWORD)Col.NestedText.size();
+        Col.NestedLen[(size_t)Row] = (DWORD)Text.size();
+        Col.NestedText += Text;
+        return TRUE;
+    }
+
+    // one value slot with repetition level r and definition level d; FALSE if the levels are invalid
+    BOOL Slot(DWORD r, DWORD d, size_t valueCount)
+    {
+        if (r == 0)
+        {
+            if (!FinishRow())
+                return FALSE;
+            Row++;
+            Text.clear();
+            Open = 0;
+            Truncated = FALSE;
+        }
+        else
+        {
+            if (Row < 0 || (int)r > Open)
+                return FALSE; // a continuation must follow a started row and an open list
+            while (Open > (int)r)
+            {
+                Append("]");
+                Open--;
+            }
+            Append(", ");
+        }
+        for (int j = Open + 1; j <= Leaf.MaxRep; j++)
+        {
+            int repDef = Leaf.RepDef[j - 1];
+            if ((int)d >= repDef)
+            {
+                Append("[");
+                Open = j;
+            }
+            else
+            {
+                Append((int)d >= repDef - 1 ? "[]" : "null"); // empty list, or the list is missing
+                return TRUE;
+            }
+        }
+        if ((int)d == Leaf.MaxDef)
+        {
+            if (NextValue >= valueCount)
+                return FALSE;
+            AppendValue();
+        }
+        else
+            Append("null");
+        return TRUE;
+    }
+};
+
+// takes a level stream prefixed by its 4-byte length (data page v1)
+static BOOL TakeLengthPrefixed(const BYTE*& p, const BYTE* end, const BYTE*& data, const BYTE*& dataEnd)
+{
+    if (end - p < 4)
+        return FALSE;
+    DWORD len = Le32(p);
+    p += 4;
+    if (len > (size_t)(end - p))
+        return FALSE;
+    data = p;
+    dataEnd = p + len;
+    p += len;
+    return TRUE;
+}
+
 // reads one column chunk of a row group into 'col'
 static BOOL LoadColumnChunk(CParquetState* s, const CPqLeaf& leaf, const CPqChunk& chunk, unsigned __int64 rows,
                             CPqColumn& col, unsigned __int64& memory)
@@ -1491,9 +1684,10 @@ static BOOL LoadColumnChunk(CParquetState* s, const CPqLeaf& leaf, const CPqChun
     }
 
     CPageDecoder dec(s, leaf, col);
+    CNestedBuilder nested(s, leaf, col, leaf.MaxRep > 0 ? rows : 0);
     const BYTE* p = data.data();
     const BYTE* end = p + data.size();
-    size_t row = 0; // rows filled so far
+    size_t row = 0; // rows filled so far (flat columns)
     std::vector<BYTE> page;
     while (p < end && row < rows)
     {
@@ -1588,35 +1782,27 @@ static BOOL LoadColumnChunk(CParquetState* s, const CPqLeaf& leaf, const CPqChun
             continue;
 
         // levels and values
-        const BYTE* levels;
-        const BYTE* levelsEnd;
+        const BYTE* repLevels = NULL;
+        const BYTE* repLevelsEnd = NULL;
+        const BYTE* levels = NULL;
+        const BYTE* levelsEnd = NULL;
         const BYTE* values;
         const BYTE* valuesEnd;
         if (!v2)
         {
             if (!Decompress(s, chunk.Codec, pageData, compressed, uncompressed, page, error))
                 break;
-            levels = page.data();
-            levelsEnd = page.data() + page.size();
-            values = levels;
-            valuesEnd = levelsEnd;
-            if (leaf.MaxDef > 0)
+            // repetition levels, then definition levels, each prefixed by its length; then the values
+            const BYTE* q = page.data();
+            const BYTE* qEnd = page.data() + page.size();
+            if ((leaf.MaxRep > 0 && !TakeLengthPrefixed(q, qEnd, repLevels, repLevelsEnd)) ||
+                (leaf.MaxDef > 0 && (defEncoding != enRle || !TakeLengthPrefixed(q, qEnd, levels, levelsEnd))))
             {
-                if (defEncoding != enRle || levelsEnd - levels < 4)
-                {
-                    error = AnsiToWideQ(LoadStr(IDS_PARQUET_DAMAGED));
-                    break;
-                }
-                DWORD len = Le32(levels);
-                levels += 4;
-                if (len > (size_t)(levelsEnd - levels))
-                {
-                    error = AnsiToWideQ(LoadStr(IDS_PARQUET_DAMAGED));
-                    break;
-                }
-                levelsEnd = levels + len;
-                values = levelsEnd;
+                error = AnsiToWideQ(LoadStr(IDS_PARQUET_DAMAGED));
+                break;
             }
+            values = q;
+            valuesEnd = qEnd;
         }
         else
         {
@@ -1625,6 +1811,8 @@ static BOOL LoadColumnChunk(CParquetState* s, const CPqLeaf& leaf, const CPqChun
                 error = AnsiToWideQ(LoadStr(IDS_PARQUET_DAMAGED));
                 break;
             }
+            repLevels = pageData;
+            repLevelsEnd = pageData + repLen;
             levels = pageData + repLen;
             levelsEnd = levels + defLen;
             const BYTE* body = levelsEnd;
@@ -1642,6 +1830,55 @@ static BOOL LoadColumnChunk(CParquetState* s, const CPqLeaf& leaf, const CPqChun
                 values = body;
                 valuesEnd = body + bodyLen;
             }
+        }
+
+        if (leaf.MaxRep > 0)
+        {
+            // nested: one (repetition, definition) level pair per value slot; a repetition level
+            // of 0 starts a new row (rows may continue on the next page in data pages v1)
+            if ((unsigned)numValues > PQ_MAX_PAGE_SLOTS)
+            {
+                error = AnsiToWideQ(LoadStr(IDS_PARQUET_TOO_LARGE));
+                break;
+            }
+            size_t slots = (size_t)numValues;
+            std::vector<DWORD> repv(slots), defv(slots);
+            CRleDecoder repDec(repLevels, repLevelsEnd, BitWidthFor(leaf.MaxRep));
+            CRleDecoder defDec(levels, levelsEnd, BitWidthFor(leaf.MaxDef));
+            size_t present = 0;
+            BOOL ok = TRUE;
+            for (size_t i = 0; i < slots && ok; i++)
+            {
+                ok = repDec.Next(repv[i]) && defDec.Next(defv[i]) && repv[i] <= (DWORD)leaf.MaxRep && defv[i] <= (DWORD)leaf.MaxDef;
+                if (ok && defv[i] == (DWORD)leaf.MaxDef)
+                    present++;
+            }
+            if (!ok)
+            {
+                error = AnsiToWideQ(LoadStr(IDS_PARQUET_DAMAGED));
+                break;
+            }
+            if (!dec.DecodeValues(encoding, values, valuesEnd, present, error))
+            {
+                if (error.empty())
+                    error = AnsiToWideQ(LoadStr(IDS_PARQUET_DAMAGED));
+                break;
+            }
+            size_t valueCount = col.Values.Count(leaf.Physical);
+            for (size_t i = 0; i < slots && ok; i++)
+                ok = nested.Slot(repv[i], defv[i], valueCount);
+            if (!ok)
+            {
+                error = AnsiToWideQ(LoadStr(IDS_PARQUET_DAMAGED));
+                break;
+            }
+            memory += present * 8 + page.size();
+            if (memory + col.NestedText.size() > PQ_MAX_GROUP_BYTES)
+            {
+                error = AnsiToWideQ(LoadStr(IDS_PARQUET_TOO_LARGE));
+                break;
+            }
+            continue;
         }
 
         // definition levels give the nulls of this page
@@ -1686,6 +1923,17 @@ static BOOL LoadColumnChunk(CParquetState* s, const CPqLeaf& leaf, const CPqChun
             break;
         }
     }
+    if (error.empty() && leaf.MaxRep > 0)
+    {
+        if (!nested.FinishRow())
+            error = AnsiToWideQ(LoadStr(IDS_PARQUET_TOO_LARGE));
+        // the rows are text now: the decoded values are no longer needed
+        col.Values = CPqValues();
+        col.Dictionary = CPqValues();
+        col.Bytes.clear();
+        col.Bytes.shrink_to_fit();
+        memory += col.NestedText.size() + col.NestedOff.size() * 8;
+    }
     if (!error.empty())
     {
         col.Error = error;
@@ -1707,9 +1955,22 @@ static BOOL LoadRowGroup(CParquetState* s, int group)
     {
         CPqColumn& col = s->Columns[c];
         col.Nested = s->Leaves[c].MaxRep > 0;
-        if (col.Nested)
-            continue;                                                          // lists and maps are not decoded
-        LoadColumnChunk(s, s->Leaves[c], g.Chunks[c], g.NumRows, col, memory); // errors are kept per column
+        // the row count comes from the file: it sizes the per-row arrays, so check it first
+        if (g.NumRows > PQ_MAX_GROUP_ROWS)
+        {
+            col.Error = AnsiToWideQ(LoadStr(IDS_PARQUET_TOO_LARGE));
+            continue;
+        }
+        try
+        {
+            LoadColumnChunk(s, s->Leaves[c], g.Chunks[c], g.NumRows, col, memory); // errors are kept per column
+        }
+        catch (const std::bad_alloc&)
+        {
+            col = CPqColumn();
+            col.Nested = s->Leaves[c].MaxRep > 0;
+            col.Error = AnsiToWideQ(LoadStr(IDS_PARQUET_TOO_LARGE));
+        }
     }
     s->LoadedGroup = group;
     return TRUE;
@@ -1899,8 +2160,10 @@ static BOOL LooksLikeText(const BYTE* p, size_t len)
     return len == 0 || MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, (const char*)p, (int)min(len, (size_t)0x7FFFFFFF), NULL, 0) > 0;
 }
 
-static std::wstring FormatValue(CParquetState* s, const CPqLeaf& leaf, const CPqColumn& col, size_t index)
+static std::wstring FormatValue(CParquetState* s, const CPqLeaf& leaf, const CPqColumn& col, size_t index, BOOL* isText)
 {
+    if (isText != NULL)
+        *isText = FALSE;
     std::string text;
     switch (leaf.Physical)
     {
@@ -1971,6 +2234,8 @@ static std::wstring FormatValue(CParquetState* s, const CPqLeaf& leaf, const CPq
             text = FormatDouble(HalfToFloat(Le16(p)), TRUE, s->CLocale);
         else if (leaf.Logical == lkString || (leaf.Logical == lkNone && LooksLikeText(p, len)))
         {
+            if (isText != NULL)
+                *isText = TRUE;
             std::wstring w = Utf8ToWideQ((const char*)p, len);
             if (w.size() > PQ_MAX_CELL_CHARS)
             {
@@ -2002,10 +2267,13 @@ CParserInterfaceParquet::FetchRecord(DWORD index)
     for (size_t c = 0; c < S->Leaves.size(); c++)
     {
         const CPqColumn& col = S->Columns[c];
-        if (col.Nested)
-            S->RowCells[c] = AnsiToWideQ(LoadStr(IDS_PARQUET_NESTED));
-        else if (!col.Error.empty())
+        if (!col.Error.empty())
             S->RowCells[c] = col.Error;
+        else if (col.Nested)
+        {
+            if (row < col.NestedOff.size())
+                S->RowCells[c] = Utf8ToWideQ(col.NestedText.data() + col.NestedOff[row], col.NestedLen[row]);
+        }
         else if (row < col.RowValue.size() && col.RowValue[row] != 0)
             S->RowCells[c] = FormatValue(S, S->Leaves[c], col, col.RowValue[row] - 1);
     }
@@ -2053,10 +2321,11 @@ BOOL CParserInterfaceParquet::GetFieldInfo(DWORD index, CFieldInfo* info)
         static const char* const physical[] = {"BOOLEAN", "INT32", "INT64", "INT96", "FLOAT", "DOUBLE", "BYTE_ARRAY", "FIXED_LEN_BYTE_ARRAY"};
         static const char* const logical[] = {"", "STRING", "DECIMAL", "DATE", "TIME", "TIMESTAMP", "UNSIGNED", "UUID", "FLOAT16", "BINARY"};
         const char* p = leaf.Physical >= 0 && leaf.Physical < 8 ? physical[leaf.Physical] : "?";
+        const char* list = leaf.MaxRep > 0 ? "LIST " : ""; // inside a list or map
         if (leaf.Logical != lkNone)
-            _snprintf_s(info->Type, 100, _TRUNCATE, "%s (%s)", logical[leaf.Logical], p);
+            _snprintf_s(info->Type, 100, _TRUNCATE, "%s%s (%s)", list, logical[leaf.Logical], p);
         else
-            lstrcpyn(info->Type, p, 100);
+            _snprintf_s(info->Type, 100, _TRUNCATE, "%s%s", list, p);
     }
     return TRUE;
 }
