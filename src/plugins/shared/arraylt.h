@@ -45,6 +45,13 @@ enum CErrorType
     etDestructed,   // array was already destructed using Destroy() method
 };
 
+// TDirectArray switches from linear growth (by Delta) to geometric growth (by half of its size)
+// once it holds at least this many items...
+#define ARRAY_GEOMETRIC_GROWTH_MIN 1024
+// ...but one enlargement never adds more than this many bytes (keeps the overshoot of very
+// large arrays bounded, which matters mainly for x86 address space)
+#define ARRAY_MAX_GROW_BYTES (64 * 1024 * 1024)
+
 // ****************************************************************************
 // TDirectArray:
 //  - behaves like a classic array; it can also pre-allocate to a larger or
@@ -152,6 +159,15 @@ protected:
     }
     void EnlargeArray(); // enlarges array
     void ReduceArray();  // reduces array
+
+    // Number of items EnlargeArray() adds. Small arrays grow by 'Delta'. Large arrays grow by half
+    // their size (at most ARRAY_MAX_GROW_BYTES at once), so building an array of n items copies
+    // O(n) items in total instead of O(n^2 / Delta).
+    int GrowStep() const;
+    // Gives memory back after items were removed. With linear growth it behaves as before (shrinks
+    // to the Base + k * Delta grid once at least Delta items are unused). After geometric growth it
+    // waits until the array is at most half full, so alternating add/delete does not reallocate.
+    void ShrinkAfterRemove();
 
     void Move(CArrayDirection direction, int first, int count); // move selected items to the next/previous index
 
@@ -403,6 +419,8 @@ void TDirectArray<DATA_TYPE>::Insert(int index, const DATA_TYPE* members, int co
             {
                 needed -= Base + 1;
                 needed = needed - (needed % Delta) + Delta + Base;
+                if (needed < Available + GrowStep())
+                    needed = Available + GrowStep();
                 DATA_TYPE* newData = (DATA_TYPE*)realloc(Data, needed * sizeof(DATA_TYPE));
                 if (newData == NULL)
                 {
@@ -451,6 +469,8 @@ int TDirectArray<DATA_TYPE>::Add(const DATA_TYPE* members, int count)
         {
             needed -= Base + 1;
             needed = needed - (needed % Delta) + Delta + Base;
+            if (needed < Available + GrowStep())
+                needed = Available + GrowStep();
             DATA_TYPE* newData = (DATA_TYPE*)realloc(Data, needed * sizeof(DATA_TYPE));
             if (newData == NULL)
             {
@@ -543,8 +563,7 @@ void TDirectArray<DATA_TYPE>::Delete(int index)
             CallDestructor(Data[index]);
             Move(drUp, index + 1, Count - index - 1);
             Count--;
-            if (Available > Base && Available - Delta == Count)
-                ReduceArray();
+            ShrinkAfterRemove();
 #if defined(_DEBUG) || defined(__ARRAY_DEBUG)
         }
         else
@@ -568,21 +587,7 @@ void TDirectArray<DATA_TYPE>::Delete(int index, int count)
                 CallDestructor(Data[i]);
             memmove(Data + index, Data + index + count, (Count - count - index) * sizeof(DATA_TYPE));
             Count -= count;
-            if (Available > Base && Available - Delta >= Count)
-            {
-                int a = (Count <= Base) ? Base : Base + Delta * ((Count - Base - 1) / Delta + 1);
-                DATA_TYPE* New = (DATA_TYPE*)realloc(Data, a * sizeof(DATA_TYPE));
-                if (New == NULL)
-                {
-                    TRACE_E("Low memory for operations related to array reducing.");
-                    Error(etLowMemory);
-                }
-                else
-                {
-                    Data = New;
-                    Available = a;
-                }
-            }
+            ShrinkAfterRemove();
 #if defined(_DEBUG) || defined(__ARRAY_DEBUG)
         }
         else
@@ -604,8 +609,7 @@ void TDirectArray<DATA_TYPE>::Detach(int index)
 #endif
             Move(drUp, index + 1, Count - index - 1);
             Count--;
-            if (Available > Base && Available - Delta == Count)
-                ReduceArray();
+            ShrinkAfterRemove();
 #if defined(_DEBUG) || defined(__ARRAY_DEBUG)
         }
         else
@@ -627,21 +631,7 @@ void TDirectArray<DATA_TYPE>::Detach(int index, int count)
 #endif
             memmove(Data + index, Data + index + count, (Count - count - index) * sizeof(DATA_TYPE));
             Count -= count;
-            if (Available > Base && Available - Delta >= Count)
-            {
-                int a = (Count <= Base) ? Base : Base + Delta * ((Count - Base - 1) / Delta + 1);
-                DATA_TYPE* New = (DATA_TYPE*)realloc(Data, a * sizeof(DATA_TYPE));
-                if (New == NULL)
-                {
-                    TRACE_E("Low memory for operations related to array reducing.");
-                    Error(etLowMemory);
-                }
-                else
-                {
-                    Data = New;
-                    Available = a;
-                }
-            }
+            ShrinkAfterRemove();
 #if defined(_DEBUG) || defined(__ARRAY_DEBUG)
         }
         else
@@ -681,7 +671,13 @@ void TDirectArray<DATA_TYPE>::EnlargeArray()
     if (State == etNone)
     {
 #endif
-        DATA_TYPE* New = (DATA_TYPE*)realloc(Data, (Available + Delta) * sizeof(DATA_TYPE));
+        int step = GrowStep();
+        DATA_TYPE* New = (DATA_TYPE*)realloc(Data, (Available + step) * sizeof(DATA_TYPE));
+        if (New == NULL && step > Delta) // the large step failed, try the minimal one
+        {
+            step = Delta;
+            New = (DATA_TYPE*)realloc(Data, (Available + step) * sizeof(DATA_TYPE));
+        }
         if (New == NULL)
         {
             TRACE_E("Low memory for array enlargement.");
@@ -689,12 +685,59 @@ void TDirectArray<DATA_TYPE>::EnlargeArray()
             return;
         }
         Data = New;
-        Available += Delta;
+        Available += step;
 #if defined(_DEBUG) || defined(__ARRAY_DEBUG)
     }
     else
         TRACE_E("Incorrect call to array method (State = " << State << ").");
 #endif
+}
+
+template <class DATA_TYPE>
+int TDirectArray<DATA_TYPE>::GrowStep() const
+{
+    if (Available < ARRAY_GEOMETRIC_GROWTH_MIN)
+        return Delta;
+    int step = Available / 2;
+    const int maxStep = (int)(ARRAY_MAX_GROW_BYTES / sizeof(DATA_TYPE));
+    if (step > maxStep)
+        step = maxStep;
+    if (step > 0x7FFFFFFF - Available) // keep Available + step within int
+        step = 0x7FFFFFFF - Available;
+    return (step > Delta) ? step : Delta;
+}
+
+template <class DATA_TYPE>
+void TDirectArray<DATA_TYPE>::ShrinkAfterRemove()
+{
+    if (Available <= Base || Available - Delta < Count)
+        return; // fewer than Delta unused items: keep the allocation
+    int a;
+    if (GrowStep() == Delta)
+    {
+        // linear growth: shrink to the smallest Base + k * Delta that holds Count items
+        a = (Count <= Base) ? Base : Base + Delta * ((Count - Base - 1) / Delta + 1);
+    }
+    else
+    {
+        // geometric growth: keep the headroom until the array is at most half full
+        if (Count > Available / 2)
+            return;
+        a = Count + Count / 2;
+        if (a < Base)
+            a = Base;
+    }
+    if (a >= Available)
+        return;
+    DATA_TYPE* New = (DATA_TYPE*)realloc(Data, a * sizeof(DATA_TYPE));
+    if (New == NULL)
+    {
+        TRACE_E("Low memory for operations related to array reducing.");
+        Error(etLowMemory);
+        return;
+    }
+    Data = New;
+    Available = a;
 }
 
 template <class DATA_TYPE>
