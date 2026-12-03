@@ -31,8 +31,26 @@ __forceinline int decrypt_byte(__UINT32* keys)
     return (int)(((temp * (temp ^ 1)) >> 8) & 0xff);
 }
 
-extern CSalamanderGeneralAbstract* SalamanderGeneral;
-#define CRC32(c, b) (SalamanderGeneral->UpdateCrc32(&b, 1, c ^ 0xffffffffL) ^ 0xffffffffL)
+// One raw CRC-32 step (no pre/post inversion), as used by the traditional PKWARE cipher.
+// It runs twice per encrypted or decrypted byte, so it uses a local table instead of
+// calling SalamanderGeneral->UpdateCrc32 through the interface for every byte.
+static struct CZipCryptCrcTable
+{
+    __UINT32 Tab[256];
+
+    CZipCryptCrcTable()
+    {
+        for (unsigned n = 0; n < 256; n++)
+        {
+            __UINT32 c = n;
+            for (int k = 0; k < 8; k++)
+                c = c & 1 ? 0xedb88320L ^ (c >> 1) : c >> 1;
+            Tab[n] = c;
+        }
+    }
+} ZipCryptCrc;
+
+#define CRC32(c, b) (ZipCryptCrc.Tab[((c) ^ (__UINT32)(b)) & 0xff] ^ ((c) >> 8))
 
 // Update the encryption keys with the next byte of plaintext
 __forceinline int update_keys(int c, __UINT32* keys)
