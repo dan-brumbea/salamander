@@ -235,7 +235,7 @@ void CFilecompWorker::GuardedBody()
         {
             if (Options.ForceText)
                 CException::Raise(IDS_LARGEFILE, 0, Files[i].Name);
-            Options.ForceBinary;
+            Options.ForceBinary = TRUE; // too large for the text comparison
         }
     }
 

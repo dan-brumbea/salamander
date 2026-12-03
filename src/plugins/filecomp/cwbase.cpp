@@ -64,9 +64,12 @@ void CFilecompCoWorkerBase<CChar>::ReadFilesAndFindLines(CTextFileReader (&reade
         Files[i].Lines.push_back(lineStart);
     }
 
-    // just for peace of mind
-    if (Files[i].Lines.size() >= size_t(CLineSpec::MaxLines()))
-        CFilecompWorker::CException::Raise(IDS_MAXLINES, 0);
+    // just for peace of mind (check both files)
+    for (i = 0; i < 2; i++)
+    {
+        if (Files[i].Lines.size() >= size_t(CLineSpec::MaxLines()))
+            CFilecompWorker::CException::Raise(IDS_MAXLINES, 0);
+    }
 }
 
 template <class CChar>
