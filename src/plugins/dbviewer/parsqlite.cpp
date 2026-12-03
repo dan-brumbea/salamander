@@ -143,8 +143,11 @@ static BOOL HasNumericAffinity(const char* declType)
     if (declType == NULL || *declType == 0)
         return FALSE; // BLOB affinity
     std::string t = declType;
-    for (char& c : t)
-        c = (char)toupper((unsigned char)c);
+    for (char& c : t) // ASCII only: declared types may contain UTF-8 bytes
+    {
+        if (c >= 'a' && c <= 'z')
+            c = c - 'a' + 'A';
+    }
     if (t.find("INT") != std::string::npos)
         return TRUE;
     if (t.find("CHAR") != std::string::npos || t.find("CLOB") != std::string::npos || t.find("TEXT") != std::string::npos)
