@@ -1127,8 +1127,13 @@ int CZipPack::MatchFiles(int& count)
                 if (!Unix || next->Action != AF_NOADD)
                     continue;
             }
-            lstrcpy(destName, next->Name + SourceLen + 1);
             destLen = RootLen + next->NameLen - SourceLen - (RootLen ? 0 : 1);
+            // Every match below needs inZipLen == destLen, or inZipLen >= destLen for the directory-prefix
+            // test when moving. Skip the copy and the CompareString calls when that cannot hold: this
+            // loop runs for every (archive entry, added file) pair.
+            if ((next->Action == AF_NOADD && next->IsDir) ? (!Move || inZipLen < destLen) : (inZipLen != destLen))
+                continue;
+            lstrcpy(destName, next->Name + SourceLen + 1);
             if (next->Action == AF_NOADD && next->IsDir) // this can already apply to directories; files are skipped above
                 if (Move)
                 {
