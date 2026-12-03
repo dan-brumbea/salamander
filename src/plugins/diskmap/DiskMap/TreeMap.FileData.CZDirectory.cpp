@@ -170,7 +170,11 @@ INT64 CZDirectory::PopulateDir(CWorkerThread* mythread, TCHAR* path, int pos, si
 	}
 	path[MAX_PATH] = (char)radixHistorgram[2048];
 */
-    hFind = FindFirstFile(path, &FindFileData);
+    // FindExInfoBasic: the short (8.3) name is not used here, so skip querying it.
+    // FIND_FIRST_EX_LARGE_FETCH: larger directory query buffer, fewer round trips on big directories.
+    hFind = FindFirstFileEx(path, FindExInfoBasic, &FindFileData, FindExSearchNameMatch, NULL, FIND_FIRST_EX_LARGE_FETCH);
+    if (hFind == INVALID_HANDLE_VALUE && GetLastError() == ERROR_INVALID_PARAMETER)
+        hFind = FindFirstFile(path, &FindFileData); // fallback if the flags are rejected
     if (hFind == INVALID_HANDLE_VALUE)
     {
         //ERROR
