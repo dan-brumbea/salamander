@@ -700,6 +700,41 @@ int CArchive::WriteOutData(const SCommonHeader& header, const char* targetPath,
     }
     // TODO: verify once more how the size should be processed here
     size.Set(0, 0);
+    // Nothing is written and no data checksum is needed (listing, or skipping an entry that is not
+    // being extracted): an uncompressed archive can seek over the data instead of reading it.
+    if (simulate && header.Format != e_CRCASCII && !Stream->IsCompressed() &&
+        CQuadWord(0, 0) < header.FileInfo.Size)
+    {
+        if (!Stream->SkipUncompressed(header.FileInfo.Size))
+        {
+            if (!Stream->IsOk())
+                SalamanderGeneral->ShowMessageBox(LoadErr(Stream->GetErrorCode(), Stream->GetLastErr()),
+                                                  LoadStr(IDS_TARERR_TITLE), MSGBOX_ERROR);
+            else
+                SalamanderGeneral->ShowMessageBox(LoadStr(IDS_ERR_EOF), LoadStr(IDS_TARERR_TITLE), MSGBOX_ERROR);
+            if (doProgress)
+                free(extractedName);
+            return TAR_ERROR;
+        }
+        if (doProgress)
+        {
+            sizeDelta = filePos;
+            filePos = Stream->GetStreamPos();
+            sizeDelta = filePos - sizeDelta;
+            while (sizeDelta.Value > 0) // ProgressAddSize takes an int: report in chunks
+            {
+                int chunk = (int)min(sizeDelta.Value, (unsigned __int64)0x40000000);
+                if (!SalamanderIf->ProgressAddSize(chunk, TRUE))
+                {
+                    free(extractedName); // handle cancellation
+                    return TAR_ERROR;
+                }
+                sizeDelta.Value -= chunk;
+            }
+        }
+        size = header.FileInfo.Size;
+        Offset += header.FileInfo.Size;
+    }
     while (size < header.FileInfo.Size)
     {
         unsigned short toRead = (unsigned short)(header.FileInfo.Size - size > CQuadWord(BUFSIZE, 0) ? BUFSIZE : (header.FileInfo.Size - size).Value);

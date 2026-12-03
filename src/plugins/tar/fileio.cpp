@@ -304,6 +304,57 @@ CDecompressFile::GetOldName()
     return OldName;
 }
 
+BOOL CDecompressFile::SkipUncompressed(const CQuadWord& size)
+{
+    if (!Ok)
+    {
+        TRACE_E("SkipUncompressed called on a broken stream.");
+        return FALSE;
+    }
+    if (IsCompressed())
+    {
+        TRACE_E("SkipUncompressed called on a compressed stream.");
+        Ok = FALSE;
+        ErrorCode = IDS_ERR_INTERNAL;
+        return FALSE;
+    }
+    unsigned __int64 buffered = (unsigned __int64)(DataEnd - DataStart);
+    if (size.Value <= buffered)
+        DataStart += size.Value; // everything is already in the buffer
+    else
+    {
+        // drop the buffered part and move the file pointer over the rest; check against the real
+        // file size, because seeking past the end would succeed and hide a truncated archive
+        LARGE_INTEGER zero, current, fileSize, distance;
+        zero.QuadPart = 0;
+        distance.QuadPart = (LONGLONG)(size.Value - buffered);
+        if (!SetFilePointerEx(File, zero, &current, FILE_CURRENT) || !GetFileSizeEx(File, &fileSize))
+        {
+            Ok = FALSE;
+            ErrorCode = IDS_ERR_FREAD;
+            LastError = GetLastError();
+            return FALSE;
+        }
+        if (current.QuadPart + distance.QuadPart > fileSize.QuadPart)
+        {
+            ErrorCode = IDS_ERR_EOF; // same result as reading past the end with GetBlock
+            LastError = 0;
+            return FALSE;
+        }
+        if (!SetFilePointerEx(File, distance, NULL, FILE_CURRENT))
+        {
+            Ok = FALSE;
+            ErrorCode = IDS_ERR_FREAD;
+            LastError = GetLastError();
+            return FALSE;
+        }
+        DataStart = Buffer;
+        DataEnd = Buffer;
+    }
+    StreamPos += size;
+    return TRUE;
+}
+
 // returns the last read data for reuse with the compressed stream
 // it cannot return more than the last loaded block (earlier data may
 // no longer be in memory)

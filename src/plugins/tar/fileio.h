@@ -40,6 +40,11 @@ public:
     virtual const unsigned char* GetBlock(unsigned short size, unsigned short* read = NULL);
     virtual void GetFileInfo(FILETIME& lastWrite, CQuadWord& fileSize, DWORD& fileAttr);
 
+    // Skips 'size' bytes of an uncompressed stream by seeking instead of reading them (use only
+    // when IsCompressed() is FALSE). Returns FALSE on error: the stream is broken (IsOk() is FALSE)
+    // or the data ends early (IsOk() is TRUE, GetErrorCode() is IDS_ERR_EOF), as with GetBlock.
+    BOOL SkipUncompressed(const CQuadWord& size);
+
 protected:
     // reads a block from the file
     const unsigned char* FReadBlock(unsigned int number);
