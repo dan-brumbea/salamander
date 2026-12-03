@@ -28,7 +28,7 @@ viewer settings. `*.db` is deliberately not registered: many unrelated files use
 | Output | `dbviewer.spl` (a DLL), `lang/dbviewer.slg` (English resources), `dbviewer.chm` (help) |
 | Exports | `SalamanderPluginEntry`, `SalamanderPluginGetReqVer` (`dbviewer.def`) |
 | Plugin type | Viewer only (`FUNCTION_VIEWER \| FUNCTION_LOADSAVECONFIGURATION \| FUNCTION_CONFIGURATION`) |
-| Translations | `translations/<lang>/dbviewer.slt` (10 languages; the strings added for the new formats are not translated yet) |
+| Translations | `translations/<lang>/dbviewer.slt` (10 languages; the strings added for the new formats are machine translations marked untranslated, state 0, for translators to review) |
 
 ---
 
@@ -53,7 +53,7 @@ viewer settings. `*.db` is deliberately not registered: many unrelated files use
 | `precomp.h` | 44 | PCH. STL headers (`<algorithm>`, `<map>`, `<string>`, `<vector>`) come before the Debug redefinition of `new`; then the Salamander SDK (`spl_*.h`), `dbg.h`, `arraylt.h`, `winliblt.h` |
 | `dbviewer.rc` / `.rh` / `.rh2` | | Language-independent resources: accelerators, icons, cursors, toolbar bitmaps (`res/`), command and string IDs |
 | `lang/lang.rc` / `lang.rc2` / `lang.rh` | | Language-dependent resources: strings and 7 dialogs. Compiled into the `.slg` |
-| `help/` | | HTML Help sources (`dbviewer.hhp`, 18 topics; the new formats are not described yet) |
+| `help/` | | HTML Help sources (`dbviewer.hhp`, 21 topics, including Supported File Formats, Selecting Table, and the Select Table dialog) |
 | `vcxproj/` | | `dbviewer.vcxproj`, `lang_dbviewer.vcxproj`, and `.props` files. The zstd `.c` files are compiled without the PCH, without `/RTCc`, with warnings off and `ZSTD_DISABLE_ASM` |
 
 The project also compiles three shared files from `src/plugins/shared/`: `auxtools.cpp`
@@ -367,5 +367,7 @@ single `UpdateEnablers()` function.
 - `CM_FILE_LAST` in the menu template uses the `vweFirstFile` enabler (`dbviewer.cpp`, the
   `IDS_MENU_FILE_LAST` line). This looks like a copy-paste slip.
 - Configuration globals are shared across viewer threads without synchronization.
-- The new strings are English only until the `.slt` translations are updated, and the help pages
-  do not describe the new formats yet.
+- The translations of the new strings are machine translations (state 0 in the `.slt` files);
+  native speakers should review them in Translator. `.slt` files are positional: they must list
+  exactly the English module's dialogs and strings, in resource order (see
+  `src/translator/trldata.cpp`, the SLT import).

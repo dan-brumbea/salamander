@@ -65,6 +65,54 @@
 		<param name="Local" value="hh\dbviewer\using_refresh.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Supported File Formats">
+		<param name="Local" value="hh\dbviewer\using_formats.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="SQLite">
+		<param name="Local" value="hh\dbviewer\using_formats.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="JSON">
+		<param name="Local" value="hh\dbviewer\using_formats.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="JSON Lines">
+		<param name="Local" value="hh\dbviewer\using_formats.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Excel">
+		<param name="Local" value="hh\dbviewer\using_formats.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Parquet">
+		<param name="Local" value="hh\dbviewer\using_formats.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="dBase">
+		<param name="Local" value="hh\dbviewer\using_formats.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="FoxPro">
+		<param name="Local" value="hh\dbviewer\using_formats.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="CSV">
+		<param name="Local" value="hh\dbviewer\using_formats.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Selecting Table">
+		<param name="Local" value="hh\dbviewer\using_tables.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Tables and Views">
+		<param name="Local" value="hh\dbviewer\using_tables.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Worksheets">
+		<param name="Local" value="hh\dbviewer\using_tables.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Dialog Box">
 		<param name="See Also" value="Dialog Box">
 		</OBJECT>
@@ -84,6 +132,10 @@
 		<LI> <OBJECT type="text/sitemap">
 			<param name="Name" value="Find">
 			<param name="Local" value="hh\dbviewer\dlgboxes_find.htm">
+			</OBJECT>
+		<LI> <OBJECT type="text/sitemap">
+			<param name="Name" value="Select Table">
+			<param name="Local" value="hh\dbviewer\dlgboxes_selecttable.htm">
 			</OBJECT>
 	</UL>
 </UL>

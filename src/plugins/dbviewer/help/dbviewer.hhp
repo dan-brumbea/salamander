@@ -25,6 +25,7 @@ IDD_CONFIGURATION=hh\dbviewer\dlgboxes_config.htm
 IDD_CSV_CONFIG=hh\dbviewer\dlgboxes_csvopts.htm
 IDD_COLUMNS=hh\dbviewer\dlgboxes_fields.htm
 IDD_FIND=hh\dbviewer\dlgboxes_find.htm
+IDD_SELECT_TABLE=hh\dbviewer\dlgboxes_selecttable.htm
 
 [MAP]
 #include "..\dbviewer.rh"

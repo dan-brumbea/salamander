@@ -16,6 +16,10 @@
 			<param name="Name" value="Introducing Database Viewer Plugin">
 			<param name="Local" value="hh\dbviewer\introduction_intro.htm">
 		</OBJECT>
+		<LI> <OBJECT type="text/sitemap">
+			<param name="Name" value="Supported File Formats">
+			<param name="Local" value="hh\dbviewer\using_formats.htm">
+		</OBJECT>
 	</UL>
 	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Using Database Viewer Plugin">
@@ -66,6 +70,10 @@
 			<param name="Local" value="hh\dbviewer\using_openfile.htm">
 			</OBJECT>
 		<LI> <OBJECT type="text/sitemap">
+			<param name="Name" value="Selecting Table">
+			<param name="Local" value="hh\dbviewer\using_tables.htm">
+			</OBJECT>
+		<LI> <OBJECT type="text/sitemap">
 			<param name="Name" value="Opening Previous or Next File from Panel or Find Window">
 			<param name="Local" value="hh\dbviewer\using_otherfiles.htm">
 			</OBJECT>
@@ -93,6 +101,10 @@
 		<LI> <OBJECT type="text/sitemap">
 			<param name="Name" value="Find">
 			<param name="Local" value="hh\dbviewer\dlgboxes_find.htm">
+			</OBJECT>
+		<LI> <OBJECT type="text/sitemap">
+			<param name="Name" value="Select Table">
+			<param name="Local" value="hh\dbviewer\dlgboxes_selecttable.htm">
 			</OBJECT>
 	</UL>
 </BODY>

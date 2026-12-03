@@ -1,0 +1,78 @@
+﻿<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en" lang="en">
+<head>
+<title>Supported File Formats</title>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+<link rel="stylesheet" type="text/css" href="../salamander_help.css" />
+<link rel="stylesheet" type="text/css" href="../salamander_help_shared.css" />
+</head>
+
+<body>
+<div id="help_page">
+<div class="header">Open Salamander: Plugins: Database Viewer: Using Database Viewer Plugin</div>
+<div class="page">
+<h1>Supported File Formats</h1>
+
+<p>Database Viewer recognizes the format of a file by its content, not by its extension.
+A file with an unusual extension is therefore shown correctly when you open it with the
+<a href="using_openfile.htm">File/Open</a> command, or when you add its extension to the viewer's
+masks in Open Salamander's configuration (Viewers page).</p>
+
+<p>All formats are read only: the viewer never changes the file.</p>
+
+<h3>dBase and FoxPro (*.DBF)</h3>
+<p>dBase II, dBase III, dBase IV, dBase V, Visual dBase 7, and FoxPro tables. Records marked as
+deleted are shown with an icon in the left margin.</p>
+
+<h3>CSV and other delimited text (*.CSV, *.TXT)</h3>
+<p>The separator, the text qualifier, and whether the first row holds column names are detected
+automatically; you can change them in <a href="using_csvopts.htm">CSV Options</a>. Files in UTF-8
+and UTF-16 are recognized; for other files you can
+<a href="using_convert.htm">convert the text values</a>.</p>
+
+<h3>SQLite databases (*.SQLITE, *.SQLITE3, *.DB3)</h3>
+<p>Every table and view of the database can be shown; use
+<a href="using_tables.htm">Select Table</a> to switch between them. Empty values (NULL) are shown
+as empty cells, binary values as "(BLOB, n bytes)". Numeric columns are aligned to the right.
+Large tables open immediately; rows are read as you scroll.</p>
+<p>Files with the *.DB extension are not opened in Database Viewer automatically, because many
+other programs use that extension for other kinds of files. Open them with File/Open, or add
+*.db to the viewer's masks.</p>
+
+<h3>JSON and JSON Lines (*.JSON, *.JSONL, *.NDJSON)</h3>
+<ul>
+<li>JSON Lines: each line holds one record.</li>
+<li>An array of objects: each object is a record.</li>
+<li>An object: each member that holds an array is a separate table (for example "users" and
+    "orders"); use <a href="using_tables.htm">Select Table</a> to switch between them.</li>
+</ul>
+<p>The columns are the names used in the records. Nested objects and arrays are shown as text.
+Values that are not objects (and lines that are not valid JSON) are shown in the "(value)" column.</p>
+
+<h3>Excel workbooks (*.XLSX, *.XLSM)</h3>
+<p>Every worksheet is a table; use <a href="using_tables.htm">Select Table</a> to switch between
+them. Columns are named A, B, C... and the row numbers match the worksheet, so the first row of
+the sheet is shown as data. Values are shown as Excel stores them: numbers, dates and times
+(in the form 2026-12-31 23:59:59), TRUE and FALSE, error values such as #N/A, and the results of
+formulas. Encrypted workbooks and the old Excel format (*.XLS) cannot be opened.</p>
+
+<h3>Apache Parquet (*.PARQUET)</h3>
+<p>Fields of nested groups are shown as separate columns with dotted names (for example
+"address.city"). Lists are shown as text such as [1, 2, 3]; the keys and the values of a map
+are shown as two lists in two columns. Dates, times, timestamps, decimal numbers and binary
+values are shown in readable form.</p>
+<p>Files compressed with Snappy, GZIP, ZSTD or LZ4_RAW can be read. Columns compressed with
+another method (for example Brotli, LZO, or the older LZ4 variant) show the reason in their cells
+instead of the values.</p>
+
+<h4>See Also</h4>
+<p>
+<a href="using_tables.htm">Selecting Table</a><br/>
+<a href="using_properties.htm">Showing Properties</a><br/>
+</p>
+
+</div>
+<div class="footer">&#169; 2026 Open Salamander Authors</div>
+</div>
+</body>
+</html>
