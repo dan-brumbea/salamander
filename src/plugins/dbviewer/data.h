@@ -55,6 +55,13 @@ private:
     int VisibleColumnCount;
     int VisibleColumnsWidth;
 
+    // creates the parser that matches the file and opens the file with it; returns NULL only when
+    // out of memory, otherwise *status tells whether the file was opened
+    CParserInterfaceAbstract* CreateParser(const char* fileName, enum CParserStatusEnum* status);
+    // fills Columns from the parser; returns FALSE (and shows why) if there is no usable column
+    BOOL BuildColumns();
+    void FreeColumns();
+
 public:
     CDatabase();
     ~CDatabase();
@@ -64,6 +71,14 @@ public:
     // open a file and return TRUE on success
     BOOL Open(const char* fileName);
     void Close();
+
+    // tables of the opened source (database tables and views, workbook sheets); sources with a
+    // single table report one table
+    int GetTableCount();
+    BOOL GetTableName(int index, wchar_t* name, int nameMax);
+    int GetCurrentTable();
+    // shows another table; on failure the database is closed and an error is shown
+    BOOL SelectTable(int index);
 
     // returns TRUE if the database is open
     BOOL IsOpened() { return Parser != NULL; }

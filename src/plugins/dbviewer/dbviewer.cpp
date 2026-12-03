@@ -45,7 +45,7 @@ CSalamanderGUIAbstract* SalamanderGUI = NULL;
 CWindowQueue ViewerWindowQueue("DBViewer Viewers"); // list of all viewer windows
 CThreadQueue ThreadQueue("DBViewer Viewers");       // list of all window threads
 
-#define CURRENT_CONFIG_VERSION 0
+#define CURRENT_CONFIG_VERSION 1 // 1: SQLite extensions registered
 const char* CONFIG_VERSION = "Version";
 const char* CONFIG_USECUSTOMFONT = "Use Custom Font";
 const char* CONFIG_LOGFONT = "LogFont";
@@ -98,6 +98,7 @@ MENU_TEMPLATE_ITEM MenuTemplate[] =
         {MNTT_IT, IDS_MENU_FILE_REFRESH, MNTS_B | MNTS_I | MNTS_A, CM_FILE_REFRESH, -1, 0, NULL},
         {MNTT_SP, -1, MNTS_B | MNTS_I | MNTS_A, 0, -1, 0, NULL},
         {MNTT_IT, IDS_MENU_FILE_PROPERTIES, MNTS_B | MNTS_I | MNTS_A, CM_PROPERTIES, IDX_TB_PROPERTIES, 0, (DWORD*)vweDBOpened},
+        {MNTT_IT, IDS_MENU_FILE_SELECT_TABLE, MNTS_B | MNTS_I | MNTS_A, CM_SELECT_TABLE, -1, 0, (DWORD*)vweMultiTable},
         //    {MNTT_SP,    -1,                           MNTS_B|MNTS_I|MNTS_A, 0,                          -1,                      0,                 NULL},
         //    {MNTT_IT,    IDS_MENU_FILES_CSV_OPTIONS,   MNTS_B|MNTS_I|MNTS_A, CM_CSV_OPTIONS,             -1,                      0,                 (DWORD*)vweCSVOpened},
         {MNTT_PB, IDS_MENU_FILE_OTHER, MNTS_B | MNTS_I | MNTS_A, CML_OTHERFILES, -1, 0, NULL},
@@ -578,7 +579,12 @@ void CPluginInterface::Configuration(HWND parent)
 void CPluginInterface::Connect(HWND parent, CSalamanderConnectAbstract* salamander)
 {
     CALL_STACK_MESSAGE1("CPluginInterface::Connect(,)");
-    salamander->AddViewer("*.csv;*.dbf", FALSE); // default (plugin installation), otherwise Salamander ignores it
+    salamander->AddViewer("*.csv;*.dbf;*.sqlite;*.sqlite3;*.db3", FALSE); // default (plugin installation), otherwise Salamander ignores it
+
+    // extensions added in later versions (forced, so existing installations get them too)
+    // ("*.db" is not registered: many unrelated files use it, e.g. Thumbs.db; users can add it)
+    if (ConfigVersion < 1)
+        salamander->AddViewer("*.sqlite;*.sqlite3;*.db3", TRUE);
 }
 
 CPluginInterfaceForViewerAbstract*
@@ -1015,6 +1021,7 @@ void CViewerWindow::UpdateEnablers()
     Enablers[vweCSVOpened] = _stricmp(Renderer.Database.GetParserName(), "csv") == 0;
     Enablers[vweMoreBookmarks] = Enablers[vweDBOpened] && Renderer.GetBookmarkCount() > 0;
     Enablers[vweUncertainEncoding] = !Renderer.Database.GetIsUnicode();
+    Enablers[vweMultiTable] = Enablers[vweDBOpened] && Renderer.Database.GetTableCount() > 1;
 
     LPCTSTR FileName = Renderer.Database.GetFileName();
 
@@ -1526,6 +1533,12 @@ CViewerWindow::WindowProc(UINT uMsg, WPARAM wParam, LPARAM lParam)
         case CM_GOTO:
         {
             Renderer.OnGoto();
+            return 0;
+        }
+
+        case CM_SELECT_TABLE:
+        {
+            Renderer.OnSelectTable();
             return 0;
         }
 

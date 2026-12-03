@@ -29,6 +29,30 @@ protected:
 
 //****************************************************************************
 //
+// CSelectTableDialog
+//
+// Lists the tables of the opened source (database tables and views, workbook sheets)
+//
+
+class CDatabase;
+
+class CSelectTableDialog : public CCommonDialog
+{
+protected:
+    CDatabase* Database;
+    int* Table; // in: current table, out: the selected one
+
+public:
+    CSelectTableDialog(HWND hParent, CDatabase* database, int* table);
+
+    virtual void Transfer(CTransferInfo& ti);
+
+protected:
+    virtual INT_PTR DialogProc(UINT uMsg, WPARAM wParam, LPARAM lParam);
+};
+
+//****************************************************************************
+//
 // CGoToDialog
 //
 

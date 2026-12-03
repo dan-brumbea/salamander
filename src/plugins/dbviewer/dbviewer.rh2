@@ -67,6 +67,7 @@
 #define CM_FILE_NEXTSELFILE        10039
 #define CM_FILE_FIRST              10040
 #define CM_FILE_LAST               10041
+#define CM_SELECT_TABLE            10042
 
 // for Conversion submenu
 #define CM_CODING_FIRST            10050
@@ -95,6 +96,8 @@
 #define IDS_DBFE_SEEK_ERROR        11115
 #define IDS_DBFE_NO_MEMO_FILE      11116
 #define IDS_DBFE_INVALID_BLOCK     11117
+#define IDS_ERR_NOTABLES           11118
+#define IDS_ERR_LIBRARY_MISSING    11119
 
 #define IDS_VIEWERFILTER           11120
 
@@ -139,6 +142,7 @@
 #define IDS_FTYPE_DOUBLE           11153
 #define IDS_FTYPE_TSTAMP           11154
 #define IDS_FTYPE_AUTOINC          11155
+#define IDS_SQLITE_BLOB            11156
 
 // At least on of the fields must be visible.
 #define IDS_NOVISIBLE_FIELD        11160
@@ -160,6 +164,9 @@
 #define IDS_FINFO_HDRSIZE          11171
 #define IDS_FINFO_RECSIZE          11172
 #define IDS_FINFO_CODEPAGE         11173
+#define IDS_FINFO_TABLECOUNT       11174
+#define IDS_FINFO_TABLE            11175
+#define IDS_FINFO_VIEW             11176
 
 // Coding
 #define IDS_CODING_MENU            11190
@@ -194,6 +201,7 @@
 #define IDS_MENU_FILE_FIRST        11209
 #define IDS_MENU_FILE_LAST         11210
 #define IDS_MENU_FILE_EXIT         11211
+#define IDS_MENU_FILE_SELECT_TABLE 11212
 
 // Edit
 #define IDS_MENU_EDIT              11217

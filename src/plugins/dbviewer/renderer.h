@@ -251,8 +251,14 @@ public:
     void OnFileOpen();
     void OnFileReOpen();
     void OnGoto();
+    // lets the user pick another table of the opened source (database tables, workbook sheets)
+    void OnSelectTable();
 
     BOOL OpenFile(const char* name, BOOL useDefaultConfig);
+    // shows another table of the opened source
+    BOOL ShowTable(int table);
+    // scrolls to the start and updates the title, scroll bars and enablers after the data changed
+    void ResetView();
 
     // update scroll bar information
     void SetupScrollBars(DWORD update = UPDATE_VERT_SCROLL | UPDATE_HORZ_SCROLL);

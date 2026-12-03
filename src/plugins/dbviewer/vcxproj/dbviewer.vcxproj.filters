@@ -42,6 +42,9 @@
     <ClCompile Include="..\parser.cpp">
       <Filter>parser</Filter>
     </ClCompile>
+    <ClCompile Include="..\parsqlite.cpp">
+      <Filter>parser</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\shared\auxtools.cpp">
       <Filter>common</Filter>
     </ClCompile>

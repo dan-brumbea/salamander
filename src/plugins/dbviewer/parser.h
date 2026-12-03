@@ -16,7 +16,10 @@ enum CParserStatusEnum
     psSeekError,
     psNoMemoFile,
     psCorruptedMemo,
-    psCount, // unknown error
+    psNoTables,       // the file is a database, but it contains no table or view to show
+    psLibraryMissing, // a library needed for this format could not be loaded
+    psParserError,    // a format-specific error; GetLastErrorText() describes it
+    psCount,          // unknown error
 
     psMask = 0xF0000000,       // special flag bits
     psSystemError = 0x70000000 // lower 28 bits contain OS error
@@ -80,6 +83,23 @@ public:
 
     // called after FetchRecord and returns TRUE if the row is marked as deleted
     virtual BOOL IsRecordDeleted() = 0;
+
+    // Text encoding. A Unicode parser returns column names as wchar_t strings from GetFieldInfo
+    // (NameMax in bytes) and cell text from GetCellTextW; otherwise GetCellText (8-bit) is used.
+    virtual BOOL GetIsUnicode() { return FALSE; }
+    // TRUE if the source text is UTF-8 (shown as the encoding of the file)
+    virtual BOOL GetIsUTF8() { return FALSE; }
+
+    // Sources with several tables (database tables and views, workbook sheets). Single-table
+    // formats keep these defaults. After SelectTable succeeds, the record and field counts, the
+    // field info and the cells refer to the newly selected table.
+    virtual int GetTableCount() { return 1; }
+    virtual BOOL GetTableName(int index, wchar_t* name, int nameMax) { return FALSE; }
+    virtual int GetCurrentTable() { return 0; }
+    virtual CParserStatusEnum SelectTable(int index) { return index == 0 ? psOK : psCount; }
+
+    // describes the last psParserError (NULL if there is no description)
+    virtual const char* GetLastErrorText() { return NULL; }
 
     void ShowParserError(HWND hParent, CParserStatusEnum status);
 
@@ -161,8 +181,8 @@ public:
     virtual void CloseFile();
 
     virtual BOOL GetFileInfo(HWND hEdit);
-    BOOL GetIsUnicode() { return IsUnicode; };
-    BOOL GetIsUTF8() { return IsUTF8; };
+    virtual BOOL GetIsUnicode() { return IsUnicode; };
+    virtual BOOL GetIsUTF8() { return IsUTF8; };
     virtual DWORD GetRecordCount();
     virtual DWORD GetFieldCount();
     virtual BOOL GetFieldInfo(DWORD index, CFieldInfo* info);
@@ -174,4 +194,97 @@ public:
 private:
     // helpers
     CParserStatusEnum TranslateCSVStatus(CCSVParserStatus status);
+};
+
+//****************************************************************************
+//
+// CParserInterfaceSQLite
+//
+// SQLite databases, opened read-only through Salamander's utils\sqlite.dll. Every table and view is
+// a selectable table. Rows are read in blocks of SQLITE_BLOCK_ROWS and cached as UTF-16 text.
+// Tables with a rowid are paged by rowid through a sparse index (the rowid of every block's first
+// row, extended lazily), so any block is reached directly; views and WITHOUT ROWID tables are paged
+// with LIMIT/OFFSET, continuing the running query when blocks are read in order.
+//
+
+struct sqlite3;
+struct sqlite3_stmt;
+struct CSQLiteApi;
+
+#define SQLITE_BLOCK_ROWS 256
+
+class CParserInterfaceSQLite : public CParserInterfaceAbstract
+{
+private:
+    struct CTable
+    {
+        std::wstring Name;
+        std::string NameUTF8;
+        BOOL IsView;
+        std::wstring Sql; // CREATE statement
+    };
+
+    const CSQLiteApi* Api; // NULL if sqlite.dll could not be loaded
+    sqlite3* Db;
+    char FileName[MAX_PATH];
+    std::string LastError;
+    std::vector<CTable> Tables;
+    int CurrentTable;
+
+    // the selected table
+    std::vector<std::wstring> ColumnNames;
+    std::vector<std::string> ColumnTypes; // declared types (ANSI, for the Fields dialog)
+    std::vector<BOOL> ColumnNumeric;      // numeric affinity -> right-aligned
+    std::vector<int> ColumnTextMax;       // longest text in the first block (for the column width)
+    DWORD RowCount;
+    std::string RowidName;                // "rowid" / "_rowid_" / "oid", empty = page with OFFSET
+    std::vector<__int64> BlockFirstRowid; // rowid of the first row of each block (rowid paging)
+    sqlite3_stmt* RowidScan;              // running "SELECT rowid ... ORDER BY rowid" extending BlockFirstRowid
+    DWORD RowidScanPos;                   // number of rowids RowidScan has returned
+    sqlite3_stmt* BlockQuery;             // query reading one block
+    DWORD OffsetQueryPos;                 // OFFSET paging: index of the next row BlockQuery returns, or -1
+
+    // cached block
+    DWORD CachedBlock; // -1 = none
+    DWORD CachedRows;
+    std::vector<std::wstring> Cells; // CachedRows * ColumnNames.size()
+    DWORD CurrentRow;                // row inside the cached block set by FetchRecord
+
+public:
+    CParserInterfaceSQLite();
+    virtual ~CParserInterfaceSQLite();
+
+    // TRUE if the file starts with the SQLite header
+    static BOOL IsSQLiteFile(const BYTE* header, int headerLen);
+
+    virtual const char* GetParserName() { return "sqlite"; }
+
+    virtual CParserStatusEnum OpenFile(const char* fileName);
+    virtual void CloseFile();
+
+    virtual BOOL GetFileInfo(HWND hEdit);
+    virtual DWORD GetRecordCount() { return RowCount; }
+    virtual DWORD GetFieldCount() { return (DWORD)ColumnNames.size(); }
+    virtual BOOL GetFieldInfo(DWORD index, CFieldInfo* info);
+    virtual CParserStatusEnum FetchRecord(DWORD index);
+    virtual const char* GetCellText(DWORD index, size_t* textLen);
+    virtual const wchar_t* GetCellTextW(DWORD index, size_t* textLen);
+    virtual BOOL IsRecordDeleted() { return FALSE; }
+
+    virtual BOOL GetIsUnicode() { return TRUE; }
+    virtual BOOL GetIsUTF8() { return TRUE; }
+
+    virtual int GetTableCount() { return (int)Tables.size(); }
+    virtual BOOL GetTableName(int index, wchar_t* name, int nameMax);
+    virtual int GetCurrentTable() { return CurrentTable; }
+    virtual CParserStatusEnum SelectTable(int index);
+
+    virtual const char* GetLastErrorText() { return LastError.empty() ? NULL : LastError.c_str(); }
+
+private:
+    CParserStatusEnum SqlError(); // stores sqlite3_errmsg as LastError, returns psParserError
+    void CloseTable();
+    CParserStatusEnum LoadBlock(DWORD block);
+    CParserStatusEnum ExtendRowidIndex(DWORD block); // makes BlockFirstRowid cover 'block'
+    void ReadRowIntoCache(DWORD rowInBlock);
 };

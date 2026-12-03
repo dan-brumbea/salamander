@@ -27,13 +27,15 @@ STRINGTABLE
  IDS_DBFE_SEEK_ERROR, "Error seeking the database file."
  IDS_DBFE_NO_MEMO_FILE, "Memo file is not available."
  IDS_DBFE_INVALID_BLOCK, "Memo file is corrupted."
+ IDS_ERR_NOTABLES, "The database contains no tables or views."
+ IDS_ERR_LIBRARY_MISSING, "A library needed to open this file could not be loaded (utils\\sqlite.dll)."
  
  IDS_USEDEFAULTFONT, "Use &default font"
  IDS_USECUSTOMFONT, "Use &custom font..."
  IDS_DEFAULTFONT, "default font"
  IDS_CUSTOMFONT, "custom font"
 
- IDS_VIEWERFILTER, "Database files (*.csv;*.dbf;*.txt)|*.csv;*.dbf;*.txt|All Files (*.*)|*.*|"
+ IDS_VIEWERFILTER, "Database files (*.csv;*.dbf;*.txt;*.sqlite;*.sqlite3;*.db3;*.db)|*.csv;*.dbf;*.txt;*.sqlite;*.sqlite3;*.db3;*.db|All Files (*.*)|*.*|"
  IDS_FONTDESCRIPTION, "%d pt. %s (%s)"
  IDS_CFG_CONFLICT, "The configuration is already opened."
  IDS_COLUMNS_NAME, "Name"
@@ -65,6 +67,7 @@ STRINGTABLE
  IDS_FTYPE_DOUBLE, "Double"
  IDS_FTYPE_TSTAMP, "Timestamp"
  IDS_FTYPE_AUTOINC, "AutoIncrement"
+ IDS_SQLITE_BLOB, "(BLOB, %d bytes)"
 
  IDS_NOVISIBLE_FIELD, "At least one field must be visible."
  IDS_NOVALIDCOLUMN, "There are no valid fields in this database."
@@ -81,6 +84,9 @@ STRINGTABLE
  IDS_FINFO_HDRSIZE, "Header size"
  IDS_FINFO_RECSIZE, "Record size"
  IDS_FINFO_CODEPAGE, "Code page"
+ IDS_FINFO_TABLECOUNT, "Tables and views"
+ IDS_FINFO_TABLE, "Table"
+ IDS_FINFO_VIEW, "View"
 
  IDS_REGEXP_ERROR, "Regular Expression Error"
  IDS_FIND, "Find"
@@ -94,6 +100,7 @@ STRINGTABLE
  IDS_MENU_FILE_OPEN, "&Open...\tCtr+O"
  IDS_MENU_FILE_REFRESH, "&Refresh\tCtr+R"
  IDS_MENU_FILE_PROPERTIES, "Prop&erties...\tCtrl+F1"
+ IDS_MENU_FILE_SELECT_TABLE, "Select &Table...\tCtrl+T"
  IDS_MENU_FILE_OTHER, "O&ther Files"
  IDS_MENU_FILE_PREV, "&Previous\tBackspace"
  IDS_MENU_FILE_NEXT, "&Next\tSpace"

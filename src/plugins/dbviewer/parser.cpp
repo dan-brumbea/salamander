@@ -135,8 +135,20 @@ void CParserInterfaceAbstract::ShowParserError(HWND hParent, CParserStatusEnum s
     case psCorruptedMemo:
         strID = IDS_DBFE_INVALID_BLOCK;
         break;
+    case psNoTables:
+        strID = IDS_ERR_NOTABLES;
+        break;
+    case psLibraryMissing:
+        strID = IDS_ERR_LIBRARY_MISSING;
+        break;
     }
-    if (strID == -1)
+    if (status == psParserError)
+    {
+        text = this != NULL ? GetLastErrorText() : NULL;
+        if (text == NULL)
+            text = "Unknown error";
+    }
+    else if (strID == -1)
     {
         text = "Unknown error"; // default
 

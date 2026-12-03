@@ -103,6 +103,7 @@ enum CViewerWindowEnablerEnum
     vweNextSelFile,
     vweFirstFile,
     vweLastFile,
+    vweMultiTable, // the opened source has more than one table (database tables, workbook sheets)
     vweCount
 };
 

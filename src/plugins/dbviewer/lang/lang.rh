@@ -38,6 +38,8 @@
 #define IDC_FIND_CASESENSITIVE          12305
 #define IDC_FIND_REGEXP                 12306
 #define IDD_GOTO                        12400
+#define IDD_SELECT_TABLE                12420
+#define IDC_TABLE_LIST                  12421
 
 // Next default values for new objects
 // 

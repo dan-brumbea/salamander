@@ -244,7 +244,42 @@ void CRendererWindow::OnFileReOpen()
 
     char path[MAX_PATH];
     lstrcpy(path, Database.GetFileName());
-    OpenFile(path, FALSE);
+    // stay on the same table (looked up by name: tables may have been added or removed)
+    wchar_t table[300];
+    BOOL hasTable = Database.GetTableCount() > 1 &&
+                    Database.GetTableName(Database.GetCurrentTable(), table, _countof(table));
+    if (OpenFile(path, FALSE) && hasTable)
+    {
+        int count = Database.GetTableCount();
+        int i;
+        for (i = 0; i < count; i++)
+        {
+            wchar_t name[300];
+            if (Database.GetTableName(i, name, _countof(name)) && wcscmp(name, table) == 0)
+            {
+                if (i != Database.GetCurrentTable())
+                    ShowTable(i);
+                break;
+            }
+        }
+    }
+}
+
+void CRendererWindow::OnSelectTable()
+{
+    if (!Database.IsOpened() || Database.GetTableCount() < 2)
+        return;
+    int table = Database.GetCurrentTable();
+    if (CSelectTableDialog(HWindow, &Database, &table).Execute() == IDOK && table != Database.GetCurrentTable())
+        ShowTable(table);
+}
+
+BOOL CRendererWindow::ShowTable(int table)
+{
+    Bookmarks.ClearAll();
+    BOOL ret = Database.SelectTable(table); // on failure the database is closed
+    ResetView();
+    return ret;
 }
 
 void CRendererWindow::OnGoto()
@@ -274,6 +309,13 @@ void CRendererWindow::SetViewerTitle()
         sprintf(title, "%s - %s", Database.GetFileName(), LoadStr(IDS_PLUGINNAME));
         if (UseCodeTable || Database.GetIsUnicode())
             sprintf(title + strlen(title), " - [%s]", Coding);
+        wchar_t table[200];
+        if (Database.GetTableCount() > 1 && Database.GetTableName(Database.GetCurrentTable(), table, _countof(table)))
+        {
+            char tableA[200];
+            WideCharToMultiByte(CP_ACP, 0, table, -1, tableA, sizeof(tableA), NULL, NULL);
+            sprintf(title + strlen(title), " - %s", tableA);
+        }
     }
     else
         sprintf(title, "%s", LoadStr(IDS_PLUGINNAME));
@@ -315,6 +357,12 @@ BOOL CRendererWindow::OpenFile(const char* name, BOOL useDefaultConfig)
         }
     }
 
+    ResetView();
+    return ret;
+}
+
+void CRendererWindow::ResetView()
+{
     TopIndex = 0;
     XOffset = 0;
     Selection.SetFocusAndAnchor(0, 0);
@@ -328,8 +376,6 @@ BOOL CRendererWindow::OpenFile(const char* name, BOOL useDefaultConfig)
     InvalidateRect(HWindow, NULL, TRUE);
 
     Viewer->UpdateEnablers();
-
-    return ret;
 }
 
 void CRendererWindow::OnToggleBookmark()

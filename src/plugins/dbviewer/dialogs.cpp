@@ -143,6 +143,60 @@ void CCommonDialog::NotifDlgJustCreated()
 
 //****************************************************************************
 //
+// CSelectTableDialog
+//
+
+CSelectTableDialog::CSelectTableDialog(HWND hParent, CDatabase* database, int* table)
+    : CCommonDialog(HLanguage, IDD_SELECT_TABLE, hParent)
+{
+    Database = database;
+    Table = table;
+}
+
+void CSelectTableDialog::Transfer(CTransferInfo& ti)
+{
+    HWND hList;
+    if (ti.GetControl(hList, IDC_TABLE_LIST))
+    {
+        if (ti.Type == ttDataToWindow)
+        {
+            int count = Database->GetTableCount();
+            int i;
+            for (i = 0; i < count; i++)
+            {
+                wchar_t name[300];
+                char nameA[600];
+                if (!Database->GetTableName(i, name, _countof(name)))
+                    name[0] = 0;
+                // the dialog is ANSI: characters outside the code page are shown as '?'
+                WideCharToMultiByte(CP_ACP, 0, name, -1, nameA, sizeof(nameA), NULL, NULL);
+                SendMessage(hList, LB_ADDSTRING, 0, (LPARAM)nameA);
+            }
+            SendMessage(hList, LB_SETCURSEL, *Table, 0);
+        }
+        else
+        {
+            int sel = (int)SendMessage(hList, LB_GETCURSEL, 0, 0);
+            if (sel != LB_ERR)
+                *Table = sel;
+        }
+    }
+}
+
+INT_PTR
+CSelectTableDialog::DialogProc(UINT uMsg, WPARAM wParam, LPARAM lParam)
+{
+    CALL_STACK_MESSAGE4("CSelectTableDialog::DialogProc(0x%X, 0x%IX, 0x%IX)", uMsg, wParam, lParam);
+    if (uMsg == WM_COMMAND && LOWORD(wParam) == IDC_TABLE_LIST && HIWORD(wParam) == LBN_DBLCLK)
+    {
+        PostMessage(HWindow, WM_COMMAND, IDOK, 0); // double-click selects the table
+        return TRUE;
+    }
+    return CCommonDialog::DialogProc(uMsg, wParam, lParam);
+}
+
+//****************************************************************************
+//
 // CGoToDialog
 //
 

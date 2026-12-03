@@ -31,6 +31,44 @@ CDatabase::~CDatabase()
     Close();
 }
 
+CParserInterfaceAbstract*
+CDatabase::CreateParser(const char* fileName, CParserStatusEnum* status)
+{
+    // formats recognized by a signature at the start of the file
+    BYTE header[64];
+    int headerLen = 0;
+    FILE* f = fopen(fileName, "rb");
+    if (f != NULL)
+    {
+        headerLen = (int)fread(header, 1, sizeof(header), f);
+        fclose(f);
+    }
+
+    CParserInterfaceAbstract* parser;
+    if (CParserInterfaceSQLite::IsSQLiteFile(header, headerLen))
+    {
+        parser = new CParserInterfaceSQLite();
+        if (parser != NULL)
+            *status = parser->OpenFile(fileName);
+        return parser;
+    }
+
+    // try to open the file as a DBF
+    parser = new CParserInterfaceDBF();
+    if (parser == NULL)
+        return NULL;
+    *status = parser->OpenFile(fileName);
+    if (*status == psOK)
+        return parser;
+    delete parser;
+
+    // if that failed, open it as a CSV
+    parser = new CParserInterfaceCSV(&Renderer->Viewer->CfgCSV);
+    if (parser != NULL)
+        *status = parser->OpenFile(fileName);
+    return parser;
+}
+
 BOOL CDatabase::Open(const char* fileName)
 {
     if (IsOpened())
@@ -38,147 +76,147 @@ BOOL CDatabase::Open(const char* fileName)
         Close();
     }
 
-    BOOL ret = TRUE;
-
-    // try to open the file as a DBF
-    Parser = new CParserInterfaceDBF();
-    if (Parser != NULL)
+    CParserStatusEnum status = psOOM;
+    Parser = CreateParser(fileName, &status);
+    if (Parser == NULL)
     {
-        CParserStatusEnum status;
-        status = Parser->OpenFile(fileName);
-        if (status != psOK)
-        {
-            // if that failed, try to open it as a CSV
-            delete Parser;
-            CParserInterfaceCSV* pCSVParser;
-            Parser = pCSVParser = new CParserInterfaceCSV(&Renderer->Viewer->CfgCSV);
-            if (Parser == NULL)
-                goto OUT_OF_MEMORY;
-            status = Parser->OpenFile(fileName);
-            if (status == psOK)
-            {
-                IsUnicode = pCSVParser->GetIsUnicode();
-                IsUTF8 = pCSVParser->GetIsUTF8();
-            }
-        }
-        if (status == psOK)
-        {
-            Columns.DestroyMembers();
-
-            CDatabaseColumn column;
-            CFieldInfo fieldInfo;
-
-            char type[100];
-            fieldInfo.Type = type;
-
-            HDC hDC = GetDC(NULL);
-            HFONT oldFont = (HFONT)SelectObject(hDC, Renderer->HFont);
-            SIZE sz;
-
-            int skippedColumns = 0;
-            DWORD i;
-            for (i = 0; i < Parser->GetFieldCount(); i++)
-            {
-                // retrieve the required buffer size for the column name
-                fieldInfo.Name = NULL;
-                if (!Parser->GetFieldInfo(i, &fieldInfo))
-                    break;
-
-                fieldInfo.Name = (char*)malloc(fieldInfo.NameMax);
-                if (fieldInfo.Name == NULL)
-                {
-                    Parser->ShowParserError(Renderer->HWindow, psOOM);
-                    break;
-                }
-                column.Type = SalGeneral->DupStr(type);
-                if (column.Type == NULL)
-                {
-                    Parser->ShowParserError(Renderer->HWindow, psOOM);
-                    break;
-                }
-
-                // retrieve the column name
-                Parser->GetFieldInfo(i, &fieldInfo);
-
-                column.Name = fieldInfo.Name;
-                column.LeftAlign = fieldInfo.LeftAlign;
-                column.Length = fieldInfo.TextMax;
-                column.FieldLen = fieldInfo.FieldLen;
-                column.Decimals = fieldInfo.Decimals;
-
-                // compute the column width from the number of characters in the column
-                // if the column header is wider, use that instead
-                if (!IsUnicode)
-                    GetTextExtentPoint32A(hDC, column.Name, (int)strlen(column.Name), &sz);
-                else
-                    GetTextExtentPoint32W(hDC, (LPWSTR)column.Name, (int)wcslen((LPWSTR)column.Name), &sz);
-                column.Width = sz.cx;
-
-                // if the parser can estimate the maximum number of characters, estimate the column width
-                if (fieldInfo.TextMax > 0)
-                {
-                    int width = Renderer->CharAvgWidth * fieldInfo.TextMax;
-                    if (width > column.Width)
-                        column.Width = width;
-                }
-                column.Width += 2 * Renderer->LeftTextMargin + 1;
-
-                column.OriginalIndex = i;
-                column.Visible = TRUE;
-
-                Columns.Add(column);
-                if (!Columns.IsGood())
-                {
-                    Columns.ResetState();
-                    free(column.Name);
-                    SelectObject(hDC, oldFont);
-                    ReleaseDC(NULL, hDC);
-                    Close();
-                    ret = FALSE;
-                    Parser->ShowParserError(Renderer->HWindow, psOOM);
-                    break;
-                }
-                ColumnsDirty = TRUE;
-            }
-
-            SelectObject(hDC, oldFont);
-            ReleaseDC(NULL, hDC);
-
-            FileName = SalGeneral->DupStr(fileName);
-            if (FileName == NULL)
-            {
-                Close();
-                ret = FALSE;
-                Parser->ShowParserError(Renderer->HWindow, psOOM);
-            }
-
-            if (Columns.Count == 0)
-            {
-                Close();
-                ret = FALSE;
-                SalGeneral->SalMessageBox(Renderer->HWindow, LoadStr(IDS_NOVALIDCOLUMN),
-                                          LoadStr(IDS_PLUGINNAME), MB_OK | MB_ICONEXCLAMATION);
-            }
-        }
-        else
-        {
-            Close();
-            ret = FALSE;
-            Parser->ShowParserError(Renderer->HWindow, status);
-        }
+        SalGeneral->SalMessageBox(Renderer->HWindow, LoadStr(IDS_DBFE_OOM),
+                                  LoadStr(IDS_PLUGINNAME), MB_OK | MB_ICONEXCLAMATION);
+        return FALSE;
     }
-    else
+    if (status != psOK)
     {
-    OUT_OF_MEMORY:
-        ret = FALSE;
-        if (Parser)
+        Parser->ShowParserError(Renderer->HWindow, status); // before Close, which deletes the parser
+        Close();
+        return FALSE;
+    }
+    IsUnicode = Parser->GetIsUnicode();
+    IsUTF8 = Parser->GetIsUTF8();
+
+    FileName = SalGeneral->DupStr(fileName);
+    if (FileName == NULL)
+    {
+        Parser->ShowParserError(Renderer->HWindow, psOOM);
+        Close();
+        return FALSE;
+    }
+
+    if (!BuildColumns())
+    {
+        Close();
+        return FALSE;
+    }
+    return TRUE;
+}
+
+BOOL CDatabase::BuildColumns()
+{
+    FreeColumns();
+
+    CDatabaseColumn column;
+    CFieldInfo fieldInfo;
+
+    char type[100];
+    fieldInfo.Type = type;
+
+    HDC hDC = GetDC(NULL);
+    HFONT oldFont = (HFONT)SelectObject(hDC, Renderer->HFont);
+    SIZE sz;
+
+    BOOL ok = TRUE;
+    DWORD i;
+    for (i = 0; i < Parser->GetFieldCount(); i++)
+    {
+        // retrieve the required buffer size for the column name
+        fieldInfo.Name = NULL;
+        if (!Parser->GetFieldInfo(i, &fieldInfo))
+            break;
+
+        fieldInfo.Name = (char*)malloc(fieldInfo.NameMax);
+        if (fieldInfo.Name == NULL)
+        {
             Parser->ShowParserError(Renderer->HWindow, psOOM);
+            ok = FALSE;
+            break;
+        }
+
+        // retrieve the column name and the type
+        Parser->GetFieldInfo(i, &fieldInfo);
+        column.Type = SalGeneral->DupStr(type);
+        if (column.Type == NULL)
+        {
+            free(fieldInfo.Name);
+            Parser->ShowParserError(Renderer->HWindow, psOOM);
+            ok = FALSE;
+            break;
+        }
+
+        column.Name = fieldInfo.Name;
+        column.LeftAlign = fieldInfo.LeftAlign;
+        column.Length = fieldInfo.TextMax;
+        column.FieldLen = fieldInfo.FieldLen;
+        column.Decimals = fieldInfo.Decimals;
+
+        // compute the column width from the number of characters in the column
+        // if the column header is wider, use that instead
+        if (!IsUnicode)
+            GetTextExtentPoint32A(hDC, column.Name, (int)strlen(column.Name), &sz);
         else
-            SalGeneral->SalMessageBox(Renderer->HWindow, LoadStr(IDS_DBFE_OOM),
-                                      LoadStr(IDS_PLUGINNAME), MB_OK | MB_ICONEXCLAMATION);
+            GetTextExtentPoint32W(hDC, (LPWSTR)column.Name, (int)wcslen((LPWSTR)column.Name), &sz);
+        column.Width = sz.cx;
+
+        // if the parser can estimate the maximum number of characters, estimate the column width
+        if (fieldInfo.TextMax > 0)
+        {
+            int width = Renderer->CharAvgWidth * fieldInfo.TextMax;
+            if (width > column.Width)
+                column.Width = width;
+        }
+        column.Width += 2 * Renderer->LeftTextMargin + 1;
+
+        column.OriginalIndex = i;
+        column.Visible = TRUE;
+
+        Columns.Add(column);
+        if (!Columns.IsGood())
+        {
+            Columns.ResetState();
+            free(column.Name);
+            SalGeneral->Free(column.Type);
+            Parser->ShowParserError(Renderer->HWindow, psOOM);
+            ok = FALSE;
+            break;
+        }
+        ColumnsDirty = TRUE;
     }
 
-    return ret;
+    SelectObject(hDC, oldFont);
+    ReleaseDC(NULL, hDC);
+
+    if (ok && Columns.Count == 0)
+    {
+        SalGeneral->SalMessageBox(Renderer->HWindow, LoadStr(IDS_NOVALIDCOLUMN),
+                                  LoadStr(IDS_PLUGINNAME), MB_OK | MB_ICONEXCLAMATION);
+        ok = FALSE;
+    }
+    return ok;
+}
+
+void CDatabase::FreeColumns()
+{
+    int i;
+    for (i = 0; i < Columns.Count; i++)
+    {
+        if (Columns[i].Name != NULL)
+            free(Columns[i].Name);
+        if (Columns[i].Type != NULL)
+            SalGeneral->Free(Columns[i].Type);
+    }
+    Columns.DestroyMembers();
+    ColumnsDirty = FALSE;
+    VisibleColumns.DestroyMembers();
+    VisibleColumnCount = 0;
+    VisibleColumnsWidth = 0;
 }
 
 void CDatabase::Close()
@@ -194,19 +232,43 @@ void CDatabase::Close()
         delete Parser;
         Parser = NULL;
     }
-    int i;
-    for (i = 0; i < Columns.Count; i++)
+    FreeColumns();
+}
+
+int CDatabase::GetTableCount()
+{
+    return Parser != NULL ? Parser->GetTableCount() : 0;
+}
+
+BOOL CDatabase::GetTableName(int index, wchar_t* name, int nameMax)
+{
+    return Parser != NULL && Parser->GetTableName(index, name, nameMax);
+}
+
+int CDatabase::GetCurrentTable()
+{
+    return Parser != NULL ? Parser->GetCurrentTable() : -1;
+}
+
+BOOL CDatabase::SelectTable(int index)
+{
+    if (Parser == NULL)
+        return FALSE;
+    if (index == Parser->GetCurrentTable())
+        return TRUE;
+    CParserStatusEnum status = Parser->SelectTable(index);
+    if (status != psOK)
     {
-        if (Columns[i].Name != NULL)
-            free(Columns[i].Name);
-        if (Columns[i].Type != NULL)
-            SalGeneral->Free(Columns[i].Type);
+        Parser->ShowParserError(Renderer->HWindow, status);
+        Close();
+        return FALSE;
     }
-    Columns.DestroyMembers();
-    ColumnsDirty = FALSE;
-    VisibleColumns.DestroyMembers();
-    VisibleColumnCount = 0;
-    VisibleColumnsWidth = 0;
+    if (!BuildColumns())
+    {
+        Close();
+        return FALSE;
+    }
+    return TRUE;
 }
 
 const char*
