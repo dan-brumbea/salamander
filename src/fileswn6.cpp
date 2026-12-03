@@ -241,6 +241,17 @@ DWORD GetPathFlagsForCopyOp(const char* path, DWORD netFlag, DWORD fixedFlag)
     return 0;
 }
 
+// The small REMOVABLE_DISK_COPY_BUFFER keeps progress and cancel responsive on floppies. USB sticks,
+// card readers and similar media are also DRIVE_REMOVABLE but are fast, so they use the normal
+// (larger) OPERATION_BUFFER.
+static BOOL IsFloppyDrive(const char* path)
+{
+    if (UpperCase[path[0]] < 'A' || UpperCase[path[0]] > 'Z' || path[1] != ':')
+        return FALSE;
+    DWORD formFactor = GetDriveFormFactor(UpperCase[path[0]] - 'A' + 1);
+    return formFactor == 350 || formFactor == 525 || formFactor == 800; // 3.5", 5.25", 8" floppy
+}
+
 BOOL CFilesWindow::MoveFiles(const char* source, const char* target, const char* remapNameFrom,
                              const char* remapNameTo)
 {
@@ -569,7 +580,7 @@ BOOL CFilesWindow::BuildScriptMain2(COperations* script, BOOL copy, char* target
                     fastDirectoryMove = Configuration.NetwareFastDirMove;
             }
 
-            if (sourceType == DRIVE_REMOVABLE)
+            if (sourceType == DRIVE_REMOVABLE && IsFloppyDrive(name))
                 script->RemovableSrcDisk = TRUE;
 
             if (Configuration.ClearReadOnly)
@@ -593,7 +604,7 @@ BOOL CFilesWindow::BuildScriptMain2(COperations* script, BOOL copy, char* target
         }
     }
 
-    // check if the target is a removable medium (floppy, ZIP) -> larger buffer is used for speed
+    // check if the target is a floppy -> a smaller buffer is used (see IsFloppyDrive)
     if (LowerCase[*targetDir] >= 'a' && LowerCase[*targetDir] <= 'z' &&
         *(targetDir + 1) == ':')
     {
@@ -601,7 +612,7 @@ BOOL CFilesWindow::BuildScriptMain2(COperations* script, BOOL copy, char* target
         root2[0] = targetDir[0];
         UINT targetType = GetDriveType(root2);
 
-        if (targetType == DRIVE_REMOVABLE)
+        if (targetType == DRIVE_REMOVABLE && IsFloppyDrive(targetDir))
             script->RemovableTgtDisk = TRUE;
     }
 
@@ -1172,7 +1183,7 @@ BOOL CFilesWindow::BuildScriptMain(COperations* script, CActionType type,
         else
             SetCurrentDirectory(targetPath);
 
-        if (sourceType == DRIVE_REMOVABLE)
+        if (sourceType == DRIVE_REMOVABLE && IsFloppyDrive(GetPath()))
             script->RemovableSrcDisk = TRUE;
 
         if (fastDirectoryMove &&                            // fast-dir-move isn't globally disabled
@@ -1204,7 +1215,7 @@ BOOL CFilesWindow::BuildScriptMain(COperations* script, CActionType type,
             }
         }
 
-        // check if the target is removable media (floppy, ZIP) -> a larger buffer is used for speed
+        // check if the target is a floppy -> a smaller buffer is used (see IsFloppyDrive)
         if (LowerCase[*targetPath] >= 'a' && LowerCase[*targetPath] <= 'z' &&
             *(targetPath + 1) == ':')
         {
@@ -1212,7 +1223,7 @@ BOOL CFilesWindow::BuildScriptMain(COperations* script, CActionType type,
             root2[0] = targetPath[0];
             UINT targetType = GetDriveType(root2);
 
-            if (targetType == DRIVE_REMOVABLE)
+            if (targetType == DRIVE_REMOVABLE && IsFloppyDrive(targetPath))
                 script->RemovableTgtDisk = TRUE;
         }
     }
