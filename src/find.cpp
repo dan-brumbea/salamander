@@ -914,33 +914,31 @@ void CDuplicateCandidates::RemoveSingleFiles(BOOL byName, BOOL bySize, BOOL byMD
     if (Count == 0)
         return;
 
-    CFoundFilesData* lastData = Count > 0 ? At(Count - 1) : NULL;
-    int lastDataIndex = Count - 1;
-    BOOL lastIsSingle = TRUE;
-    int i;
-    for (i = Count - 2; i >= 0; i--)
+    // The array is sorted, so equal items form consecutive runs; a run of one item is a file that
+    // occurs only once. Delete those and compact the rest in a single pass (deleting them one by one
+    // shifted the rest of the array each time, O(n^2) for large searches).
+    int kept = 0;
+    int runStart = 0;
+    while (runStart < Count)
     {
-        if (CompareFunc(At(i), lastData, byName, bySize, byMD5, FALSE) == 0)
+        int runEnd = runStart + 1;
+        while (runEnd < Count && CompareFunc(At(runEnd), At(runStart), byName, bySize, byMD5, FALSE) == 0)
+            runEnd++;
+        if (runEnd - runStart == 1)
         {
-            lastIsSingle = FALSE;
+            delete At(runStart); // the array owns its items (dtDelete)
+            At(runStart) = NULL;
         }
         else
         {
-            if (lastIsSingle)
-            {
-                // lastData points to an item that occurs only once; remove it
-                Delete(lastDataIndex);
-            }
-            lastDataIndex = i;
-            lastData = At(i);
-            lastIsSingle = TRUE;
+            int k;
+            for (k = runStart; k < runEnd; k++)
+                At(kept++) = At(k);
         }
+        runStart = runEnd;
     }
-    if (lastIsSingle)
-    {
-        // lastData points to an item that occurs only once; remove it
-        Delete(lastDataIndex);
-    }
+    if (kept < Count)
+        Detach(kept, Count - kept); // the tail holds only moved or deleted pointers
 }
 
 void CDuplicateCandidates::SetDifferentFlag(BOOL byName, BOOL bySize, BOOL byMD5)
