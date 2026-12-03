@@ -45,7 +45,7 @@ CSalamanderGUIAbstract* SalamanderGUI = NULL;
 CWindowQueue ViewerWindowQueue("DBViewer Viewers"); // list of all viewer windows
 CThreadQueue ThreadQueue("DBViewer Viewers");       // list of all window threads
 
-#define CURRENT_CONFIG_VERSION 3 // 1: SQLite, 2: JSON, 3: Excel extensions registered
+#define CURRENT_CONFIG_VERSION 4 // 1: SQLite, 2: JSON, 3: Excel, 4: Parquet extensions registered
 const char* CONFIG_VERSION = "Version";
 const char* CONFIG_USECUSTOMFONT = "Use Custom Font";
 const char* CONFIG_LOGFONT = "LogFont";
@@ -579,7 +579,7 @@ void CPluginInterface::Configuration(HWND parent)
 void CPluginInterface::Connect(HWND parent, CSalamanderConnectAbstract* salamander)
 {
     CALL_STACK_MESSAGE1("CPluginInterface::Connect(,)");
-    salamander->AddViewer("*.csv;*.dbf;*.sqlite;*.sqlite3;*.db3;*.json;*.jsonl;*.ndjson;*.xlsx;*.xlsm", FALSE); // default (plugin installation), otherwise Salamander ignores it
+    salamander->AddViewer("*.csv;*.dbf;*.sqlite;*.sqlite3;*.db3;*.json;*.jsonl;*.ndjson;*.xlsx;*.xlsm;*.parquet", FALSE); // default (plugin installation), otherwise Salamander ignores it
 
     // extensions added in later versions (forced, so existing installations get them too)
     // ("*.db" is not registered: many unrelated files use it, e.g. Thumbs.db; users can add it)
@@ -589,6 +589,8 @@ void CPluginInterface::Connect(HWND parent, CSalamanderConnectAbstract* salamand
         salamander->AddViewer("*.json;*.jsonl;*.ndjson", TRUE);
     if (ConfigVersion < 3)
         salamander->AddViewer("*.xlsx;*.xlsm", TRUE);
+    if (ConfigVersion < 4)
+        salamander->AddViewer("*.parquet", TRUE);
 }
 
 CPluginInterfaceForViewerAbstract*

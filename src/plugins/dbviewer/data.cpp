@@ -53,6 +53,16 @@ CDatabase::CreateParser(const char* fileName, CParserStatusEnum* status)
         return parser;
     }
 
+    // Parquet
+    BOOL parquetExtension;
+    if (CParserInterfaceParquet::IsParquetFile(fileName, header, headerLen, &parquetExtension) || parquetExtension)
+    {
+        parser = new CParserInterfaceParquet(SalGeneral->GetSalamanderZLIB());
+        if (parser != NULL)
+            *status = parser->OpenFile(fileName);
+        return parser; // a .parquet file that fails shows why
+    }
+
     // Excel workbooks (ZIP); other ZIP files fall through to the formats below
     BOOL xlsxExtension;
     if (CParserInterfaceXLSX::CheckFile(fileName, header, headerLen, &xlsxExtension) != 0)

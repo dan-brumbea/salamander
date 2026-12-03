@@ -496,3 +496,49 @@ private:
     BOOL LoadSheet(int index);
     void FreeSheet();
 };
+
+//****************************************************************************
+//
+// CParserInterfaceParquet
+//
+// Apache Parquet files. The footer (schema, row groups, column chunks) is read when the file is
+// opened; row groups are decoded one at a time when their rows are fetched (the last one is kept).
+// Leaf columns are shown with dotted names; columns inside repeated groups (lists, maps) are
+// shown as "(nested)". Codecs: uncompressed, Snappy, GZIP, ZSTD, LZ4_RAW. Encodings: PLAIN,
+// dictionary, RLE/bit-packed, DELTA_BINARY_PACKED, DELTA_LENGTH_BYTE_ARRAY, DELTA_BYTE_ARRAY,
+// BYTE_STREAM_SPLIT; data pages v1 and v2.
+//
+
+struct CParquetState; // defined in parparquet.cpp
+
+class CParserInterfaceParquet : public CParserInterfaceAbstract
+{
+private:
+    CParquetState* S;
+
+public:
+    CParserInterfaceParquet(CSalamanderZLIBAbstract* zlib);
+    virtual ~CParserInterfaceParquet();
+
+    // TRUE if the file starts with the Parquet magic; *parquetExtension is set for .parquet names
+    static BOOL IsParquetFile(const char* fileName, const BYTE* header, int headerLen, BOOL* parquetExtension);
+
+    virtual const char* GetParserName() { return "parquet"; }
+
+    virtual CParserStatusEnum OpenFile(const char* fileName);
+    virtual void CloseFile();
+
+    virtual BOOL GetFileInfo(HWND hEdit);
+    virtual DWORD GetRecordCount();
+    virtual DWORD GetFieldCount();
+    virtual BOOL GetFieldInfo(DWORD index, CFieldInfo* info);
+    virtual CParserStatusEnum FetchRecord(DWORD index);
+    virtual const char* GetCellText(DWORD index, size_t* textLen);
+    virtual const wchar_t* GetCellTextW(DWORD index, size_t* textLen);
+    virtual BOOL IsRecordDeleted() { return FALSE; }
+
+    virtual BOOL GetIsUnicode() { return TRUE; }
+    virtual BOOL GetIsUTF8() { return TRUE; }
+
+    virtual const char* GetLastErrorText();
+};

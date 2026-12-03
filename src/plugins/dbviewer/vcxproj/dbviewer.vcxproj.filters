@@ -13,6 +13,9 @@
     <Filter Include="common">
       <UniqueIdentifier>{7f9f61ad-4858-4c9c-8596-8d00aa4fada5}</UniqueIdentifier>
     </Filter>
+    <Filter Include="zstd">
+      <UniqueIdentifier>{3c8e1f52-6a4d-4b0e-9d27-5f1b2c7a9e14}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="..\data.cpp">
@@ -45,8 +48,41 @@
     <ClCompile Include="..\parjson.cpp">
       <Filter>parser</Filter>
     </ClCompile>
+    <ClCompile Include="..\parparquet.cpp">
+      <Filter>parser</Filter>
+    </ClCompile>
     <ClCompile Include="..\parsqlite.cpp">
       <Filter>parser</Filter>
+    </ClCompile>
+    <ClCompile Include="..\zstd\lib\common\debug.c">
+      <Filter>zstd</Filter>
+    </ClCompile>
+    <ClCompile Include="..\zstd\lib\common\entropy_common.c">
+      <Filter>zstd</Filter>
+    </ClCompile>
+    <ClCompile Include="..\zstd\lib\common\error_private.c">
+      <Filter>zstd</Filter>
+    </ClCompile>
+    <ClCompile Include="..\zstd\lib\common\fse_decompress.c">
+      <Filter>zstd</Filter>
+    </ClCompile>
+    <ClCompile Include="..\zstd\lib\common\xxhash.c">
+      <Filter>zstd</Filter>
+    </ClCompile>
+    <ClCompile Include="..\zstd\lib\common\zstd_common.c">
+      <Filter>zstd</Filter>
+    </ClCompile>
+    <ClCompile Include="..\zstd\lib\decompress\huf_decompress.c">
+      <Filter>zstd</Filter>
+    </ClCompile>
+    <ClCompile Include="..\zstd\lib\decompress\zstd_ddict.c">
+      <Filter>zstd</Filter>
+    </ClCompile>
+    <ClCompile Include="..\zstd\lib\decompress\zstd_decompress.c">
+      <Filter>zstd</Filter>
+    </ClCompile>
+    <ClCompile Include="..\zstd\lib\decompress\zstd_decompress_block.c">
+      <Filter>zstd</Filter>
     </ClCompile>
     <ClCompile Include="..\parxlsx.cpp">
       <Filter>parser</Filter>
