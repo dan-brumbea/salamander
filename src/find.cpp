@@ -1555,7 +1555,7 @@ void SearchDirectory(char (&path)[MAX_PATH], char* end, int startPathLen,
     }
 
     WIN32_FIND_DATA file;
-    HANDLE find = HANDLES_Q(FindFirstFile(path, &file));
+    HANDLE find = HANDLES_Q(SalFindFirstFileLarge(path, &file));
     if (find != INVALID_HANDLE_VALUE)
     {
         if (end - path > 3)

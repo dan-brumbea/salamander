@@ -291,7 +291,7 @@ BOOL CFilesWindow::ReadDirectory(HWND parent, BOOL isRefresh)
         BOOL isUpDir = FALSE;
         WIN32_FIND_DATA fileData;
         HANDLE search;
-        search = HANDLES_Q(FindFirstFile(fileName, &fileData));
+        search = HANDLES_Q(SalFindFirstFileLarge(fileName, &fileData));
         if (search == INVALID_HANDLE_VALUE)
         {
             DWORD err = GetLastError();

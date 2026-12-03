@@ -2036,6 +2036,15 @@ C__Handles::FindFirstFileA(LPCSTR lpFileName, LPWIN32_FIND_DATAA lpFindFileData)
 }
 
 HANDLE
+C__Handles::SalFindFirstFileLarge(LPCSTR lpFileName, LPWIN32_FIND_DATAA lpFindFileData)
+{
+    HANDLE ret = ::SalFindFirstFileLarge(lpFileName, lpFindFileData);
+    CheckCreate(ret != INVALID_HANDLE_VALUE, __htFindFile, __hoFindFirstFile,
+                ret, GetLastError(), TRUE, NULL, lpFileName);
+    return ret;
+}
+
+HANDLE
 C__Handles::FindFirstFileW(LPCWSTR lpFileName, LPWIN32_FIND_DATAW lpFindFileData)
 {
     HANDLE ret = ::FindFirstFileW(lpFileName, lpFindFileData);

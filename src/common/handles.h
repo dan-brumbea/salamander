@@ -9,6 +9,20 @@
 
 #define NOHANDLES(function) function
 
+// FindFirstFile that asks for a larger directory query buffer (FIND_FIRST_EX_LARGE_FETCH), so
+// enumerating a big directory needs fewer round trips (mostly noticeable on network shares).
+// Returns the same data as FindFirstFile (FindExInfoStandard keeps cAlternateFileName). Falls back
+// to plain FindFirstFile if the flag is rejected. Use it where the whole directory is enumerated;
+// call it through HANDLES/HANDLES_Q like FindFirstFile.
+inline HANDLE SalFindFirstFileLarge(LPCSTR lpFileName, LPWIN32_FIND_DATAA lpFindFileData)
+{
+    HANDLE h = ::FindFirstFileExA(lpFileName, FindExInfoStandard, lpFindFileData,
+                                  FindExSearchNameMatch, NULL, FIND_FIRST_EX_LARGE_FETCH);
+    if (h == INVALID_HANDLE_VALUE && GetLastError() == ERROR_INVALID_PARAMETER)
+        h = ::FindFirstFileA(lpFileName, lpFindFileData);
+    return h;
+}
+
 #ifndef HANDLES_ENABLE
 
 // to avoid problems with semicolons in the macros defined below
@@ -572,6 +586,7 @@ public:
 
     HANDLE FindFirstFileA(LPCSTR lpFileName, LPWIN32_FIND_DATAA lpFindFileData);
     HANDLE FindFirstFileW(LPCWSTR lpFileName, LPWIN32_FIND_DATAW lpFindFileData);
+    HANDLE SalFindFirstFileLarge(LPCSTR lpFileName, LPWIN32_FIND_DATAA lpFindFileData);
 
     BOOL FindClose(HANDLE hFindFile);
 

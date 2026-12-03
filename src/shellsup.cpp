@@ -618,7 +618,7 @@ int CountNumberOfItemsOnPath(const char* path)
     if (SalPathAppend(s, "*.*", MAX_PATH + 10))
     {
         WIN32_FIND_DATA fileData;
-        HANDLE search = HANDLES_Q(FindFirstFile(s, &fileData));
+        HANDLE search = HANDLES_Q(SalFindFirstFileLarge(s, &fileData));
         if (search != INVALID_HANDLE_VALUE)
         {
             int num = 0;

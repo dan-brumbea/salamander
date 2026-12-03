@@ -322,7 +322,7 @@ BOOL CFilesWindow::MoveFiles(const char* source, const char* target, const char*
         strcpy(sourceDir + len, "*");
 
         WIN32_FIND_DATA file;
-        HANDLE find = HANDLES_Q(FindFirstFile(sourceDir, &file));
+        HANDLE find = HANDLES_Q(SalFindFirstFileLarge(sourceDir, &file));
         if (find == INVALID_HANDLE_VALUE)
         {
             FreeScript(script);
@@ -2073,7 +2073,7 @@ MENU_TEMPLATE_ITEM MsgBoxButtons[] =
     {
         WIN32_FIND_DATA f;
         strcpy(st, "\\*");
-        HANDLE search = HANDLES_Q(FindFirstFile(sourcePath, &f));
+        HANDLE search = HANDLES_Q(SalFindFirstFileLarge(sourcePath, &f));
         *st = 0; // remove "\\*"
         if (search == INVALID_HANDLE_VALUE)
         {
