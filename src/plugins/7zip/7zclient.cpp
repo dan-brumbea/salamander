@@ -575,6 +575,30 @@ int C7zClient::DeleteMakeUpdateList(TIndirectArray<CArchiveItem>* archiveItems, 
                                     TIndirectArray<CUpdateInfo>* updateList)
 {
     // produce updateList from archiveItems and deleteList, which is the list of items that will remain in the archive
+
+    // Index deleteList by archive item index once, instead of searching the whole list for every
+    // archive item. Each archive item consumes the first unused deleteList entry with its index
+    // (positions are kept in list order), and matched entries are removed from deleteList at the end.
+    struct CPositions
+    {
+        std::vector<int> Pos; // positions in deleteList, in list order
+        size_t Next;          // first position not consumed yet
+        CPositions() : Next(0) {}
+    };
+    std::map<UINT32, CPositions> toDelete;
+    int delIdx;
+    for (delIdx = 0; delIdx < deleteList->Count; delIdx++)
+    {
+        CArchiveItemInfo* aii = (*deleteList)[delIdx];
+        if (aii != NULL && aii->FileData != NULL)
+        {
+            CItemData* id = (CItemData*)aii->FileData->PluginData;
+            if (id != NULL)
+                toDelete[id->Idx].Pos.push_back(delIdx);
+        }
+    }
+    std::vector<bool> matched(deleteList->Count, false);
+
     int archIdx;
     for (archIdx = 0; archIdx < archiveItems->Count; archIdx++)
     {
@@ -582,27 +606,11 @@ int C7zClient::DeleteMakeUpdateList(TIndirectArray<CArchiveItem>* archiveItems, 
         int archItemIdx = (*archiveItems)[archIdx]->Idx;
         bool bToBeDeleted = false;
 
-        int delIdx;
-        for (delIdx = 0; delIdx < deleteList->Count; delIdx++)
+        std::map<UINT32, CPositions>::iterator it = toDelete.find((UINT32)archItemIdx);
+        if (it != toDelete.end() && it->second.Next < it->second.Pos.size())
         {
-            CArchiveItemInfo* aii = (*deleteList)[delIdx];
-            if (aii != NULL)
-            {
-                const CFileData* fd = aii->FileData;
-                if (fd != NULL)
-                {
-                    CItemData* id = (CItemData*)fd->PluginData;
-                    if (id != NULL)
-                    {
-                        if ((UINT32)archItemIdx == id->Idx)
-                        {
-                            bToBeDeleted = true;
-                            deleteList->Delete(delIdx);
-                            break;
-                        }
-                    }
-                }
-            }
+            matched[it->second.Pos[it->second.Next++]] = true;
+            bToBeDeleted = true;
         }
         if (!bToBeDeleted)
         {
@@ -620,6 +628,13 @@ int C7zClient::DeleteMakeUpdateList(TIndirectArray<CArchiveItem>* archiveItems, 
             ui->NewData = ui->NewProperties = false;
             updateList->Add(ui);
         }
+    }
+
+    // remove the matched entries (from the end, so each Delete shifts as little as possible)
+    for (delIdx = deleteList->Count - 1; delIdx >= 0; delIdx--)
+    {
+        if (matched[delIdx])
+            deleteList->Delete(delIdx);
     }
 
     _ASSERTE(deleteList->Count == 0);
