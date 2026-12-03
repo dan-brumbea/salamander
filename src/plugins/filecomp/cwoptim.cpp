@@ -103,14 +103,23 @@ struct CHash
     CCaseConverter ConvertCase;
     size_t operator()(const CChar* line) const
     {
+        // FNV-1a over characters. The previous "h * 5 + c" (32-bit) hash collided heavily on lines
+        // that differ only in a few characters (e.g. a counter), giving long equality-check chains.
+#ifdef _WIN64
+        size_t h = 14695981039346656037ULL;
+        const size_t prime = 1099511628211ULL;
+#else
+        size_t h = 2166136261U;
+        const size_t prime = 16777619U;
+#endif
         CLineIterator i(line);
-        unsigned long h = 0; // hashing from STLport
         while (*i != '\n')
         {
-            h = (h << 2) + h + ConvertCase(*i);
+            h ^= (size_t)ConvertCase(*i);
+            h *= prime;
             ++i;
         }
-        return size_t(h);
+        return h;
     }
 };
 
@@ -143,7 +152,8 @@ void CFilecompCoWorkerOptimized<CChar>::IdentifyLines(CFilecompCoWorkerBase<CCha
         CLineClasses;
 
     CLineClasses classes;
-    size_t next = 0; // next class ID
+    classes.reserve(files[0].Lines.size() + files[1].Lines.size()); // avoid rehashing while inserting
+    size_t next = 0;                                                // next class ID
 
     int i;
     for (i = 0; i < 2; ++i)
