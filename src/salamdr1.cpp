@@ -684,24 +684,11 @@ COLORREF CustomColors[NUMBER_OF_CUSTOMCOLORS] =
 // CRC32
 //
 
-static DWORD Crc32Tab[256];
-static BOOL Crc32TabInitialized = FALSE;
-
 void MakeCrc32Table(DWORD* crcTab)
 {
     DWORD c;
     DWORD poly = 0xedb88320L; //polynomial exclusive-or pattern
 
-    /*
-      // generate CRC polynomial; using a precomputed polynomial should be faster
-      // terms of the polynomial defining this CRC (except x^32):
-      static const Byte p[] = {0,1,2,4,5,7,8,10,11,12,16,22,23,26};
-
-      // make exclusive-or pattern from the polynomial (0xedb88320L)
-      poly = 0L;
-      for (n = 0; n < sizeof(p)/sizeof(Byte); n++)
-        poly |= 1L << (31 - p[n]);
-    */
     int n;
     for (n = 0; n < 256; n++)
     {
@@ -715,6 +702,27 @@ void MakeCrc32Table(DWORD* crcTab)
     }
 }
 
+// Slicing-by-8 tables: Tab[0] is the classic byte-wise table, Tab[k][n] is the CRC of byte n
+// followed by k zero bytes. Eight bytes are then folded per step instead of one.
+struct CCrc32Tables
+{
+    DWORD Tab[8][256];
+
+    CCrc32Tables()
+    {
+        MakeCrc32Table(Tab[0]);
+        for (int n = 0; n < 256; n++)
+        {
+            DWORD c = Tab[0][n];
+            for (int k = 1; k < 8; k++)
+            {
+                c = Tab[0][c & 0xFF] ^ (c >> 8);
+                Tab[k][n] = c;
+            }
+        }
+    }
+};
+
 DWORD UpdateCrc32(const void* buffer, DWORD count, DWORD crcVal)
 {
     CALL_STACK_MESSAGE_NONE
@@ -722,69 +730,38 @@ DWORD UpdateCrc32(const void* buffer, DWORD count, DWORD crcVal)
     if (buffer == NULL)
         return 0;
 
-    if (!Crc32TabInitialized)
-    {
-        MakeCrc32Table(Crc32Tab);
-        Crc32TabInitialized = TRUE;
-    }
+    static const CCrc32Tables tables; // thread-safe one-time initialization (C++11 magic static)
+    const DWORD(*t)[256] = tables.Tab;
 
-    BYTE* p = (BYTE*)buffer;
+    const BYTE* p = (const BYTE*)buffer;
     DWORD c = crcVal ^ 0xFFFFFFFF;
 
-    if (count)
-        do
-        {
-            c = Crc32Tab[((int)c ^ (*p++)) & 0xff] ^ (c >> 8);
-        } while (--count);
+    // byte-wise until p is 4-byte aligned
+    while (count > 0 && ((ULONG_PTR)p & 3) != 0)
+    {
+        c = t[0][(c ^ *p++) & 0xFF] ^ (c >> 8);
+        count--;
+    }
 
-    // The following optimizations were benchmarked and have no practical benefit;
-    // the only remaining option would be to rewrite this in ASM and read memory in DWORDs,
-    // from which individual bytes could then be extracted;
-    // with the current release-build settings, the compiler cannot perform this
-    // optimization for us.
-    /*
-  int remain = count % 8;
-  count -= remain;
-  while (remain)
-  {
-    c = Crc32Tab[((int)c ^ (*p++)) & 0xff] ^ (c >> 8);
-    remain--;
-  }
-  while (count)
-  {
-    c = Crc32Tab[((int)c ^ (*p++)) & 0xff] ^ (c >> 8);
-    c = Crc32Tab[((int)c ^ (*p++)) & 0xff] ^ (c >> 8);
-    c = Crc32Tab[((int)c ^ (*p++)) & 0xff] ^ (c >> 8);
-    c = Crc32Tab[((int)c ^ (*p++)) & 0xff] ^ (c >> 8);
-    c = Crc32Tab[((int)c ^ (*p++)) & 0xff] ^ (c >> 8);
-    c = Crc32Tab[((int)c ^ (*p++)) & 0xff] ^ (c >> 8);
-    c = Crc32Tab[((int)c ^ (*p++)) & 0xff] ^ (c >> 8);
-    c = Crc32Tab[((int)c ^ (*p++)) & 0xff] ^ (c >> 8);
-    count -= 8;
-  }
-*/
-    /*
-  int remain = count % 4;
-  count -= remain;
-  while (remain > 0)
-  {
-    c = Crc32Tab[((int)c ^ (*p++)) & 0xff] ^ (c >> 8);
-    remain--;
-  }
+    // slicing-by-8 (x86/x64 are little-endian)
+    while (count >= 8)
+    {
+        DWORD one, two;
+        memcpy(&one, p, 4);
+        memcpy(&two, p + 4, 4);
+        one ^= c;
+        c = t[7][one & 0xFF] ^ t[6][(one >> 8) & 0xFF] ^ t[5][(one >> 16) & 0xFF] ^ t[4][one >> 24] ^
+            t[3][two & 0xFF] ^ t[2][(two >> 8) & 0xFF] ^ t[1][(two >> 16) & 0xFF] ^ t[0][two >> 24];
+        p += 8;
+        count -= 8;
+    }
 
+    while (count > 0)
+    {
+        c = t[0][(c ^ *p++) & 0xFF] ^ (c >> 8);
+        count--;
+    }
 
-  DWORD *pdw = (DWORD*)p;
-  DWORD dw;
-  while (count > 0)
-  {
-    dw = *pdw++;
-    c = Crc32Tab[((int)c ^ ((BYTE)(dw))) & 0xFF] ^ (c >> 8);
-    c = Crc32Tab[((int)c ^ ((BYTE)(dw >> 8))) & 0xFF] ^ (c >> 8);
-    c = Crc32Tab[((int)c ^ ((BYTE)(dw >> 16))) & 0xFF] ^ (c >> 8);
-    c = Crc32Tab[((int)c ^ ((BYTE)(dw >> 24))) & 0xFF] ^ (c >> 8);
-    count -= 4;
-  }
-*/
     return c ^ 0xFFFFFFFF; /* (instead of ~c for 64-bit machines) */
 }
 
