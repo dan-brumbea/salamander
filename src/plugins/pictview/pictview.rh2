@@ -461,6 +461,7 @@
 // licensing messages
 #define IDS_EXCEPT_INFO1           2306
 #define IDS_EXCEPT_INFO2           2307
+#define IDS_WIC_NO_CODEC           2330
 
 // Texts for PVW32Cnv.dll - reserved IDs 4000-4999 !!!
 #define IDS_DLL         4000

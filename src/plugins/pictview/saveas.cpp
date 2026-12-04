@@ -12,6 +12,7 @@
 #include "pictview.rh"
 #include "pictview.rh2"
 #include "lang\lang.rh"
+#include "pvbackend.h"
 
 #define SAVEAS_GRAY_FLAG 0x40000000
 #define SAVEAS_GRAY_MASK 0x3FFFFFFF
@@ -203,6 +204,55 @@ BOOL GetFormatInfo(OPENFILENAME* lpOFN, DWORD* pFormat, LPTSTR* pExt)
     }
     return FALSE;
 } /* GetFormatInfo */
+
+// PVF_xxx of the first extension in a filter pattern such as "*.jpg;*.jpeg", 0 if unknown
+static DWORD FormatOfPattern(LPCTSTR pattern, LPCTSTR end)
+{
+    LPCTSTR dot = _tcschr(pattern, '.');
+    if (dot == NULL || dot >= end)
+        return 0;
+    dot++;
+    size_t len = 0;
+    while (dot + len < end && dot[len] != ';')
+        len++;
+    for (PVFS_FTYPE* ftype = fs_types; ftype->ext; ftype++)
+    {
+        if (_tcslen(ftype->ext) == len && !_tcsnicmp(ftype->ext, dot, len))
+            return ftype->type & SAVEAS_COMMENT_MASK;
+    }
+    return 0;
+}
+
+// Without PVW32Cnv.dll, removes the formats PictView's own backend cannot write from a
+// "description|pattern|..." filter list
+static void KeepSavableFilters(LPTSTR filter)
+{
+    if (PVBackendHasLegacyDll())
+        return;
+    TCHAR kept[1000];
+    size_t used = 0;
+    LPTSTR p = filter;
+    for (;;)
+    {
+        LPTSTR bar1 = _tcschr(p, '|');
+        LPTSTR bar2 = bar1 != NULL ? _tcschr(bar1 + 1, '|') : NULL;
+        if (bar2 == NULL)
+            break;
+        size_t len = bar2 - p + 1; // with the closing '|'
+        DWORD format = FormatOfPattern(bar1 + 1, bar2);
+        if (format != 0 && PVOwnCanSaveFormat(format) && used + len < _countof(kept))
+        {
+            memcpy(kept + used, p, len * sizeof(TCHAR));
+            used += len;
+        }
+        p = bar2 + 1;
+    }
+    if (used > 0)
+    {
+        kept[used] = 0;
+        _tcscpy(filter, kept);
+    }
+}
 
 void FillTypeFmt(HWND hDlg, OPENFILENAME* lpOFN, BOOL bUpdCompressions, BOOL bUpdBitDepths, BOOL onlyEnable)
 {
@@ -693,6 +743,7 @@ BOOL CRendererWindow::OnFileSaveAs(LPCTSTR pInitDir)
         ofn.ofn.nFilterIndex = G.LastSaveAsFilterIndexColor;
         lstrcpyn(filterStr, LoadStr(IDS_SAVEASFILTERCOLOR), 1000);
     }
+    KeepSavableFilters(filterStr);
     s = filterStr;
     ofn.ofn.lpstrFilter = s;
     DWORD filtersDoubledCount = 0;

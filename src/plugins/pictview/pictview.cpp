@@ -20,6 +20,7 @@
 #include "histwnd.h"
 #include "PVEXEWrapper.h"
 #include "PixelAccess.h"
+#include "pvbackend.h"
 
 // plugin interface object; its methods are called from Salamander
 CPluginInterface PluginInterface;
@@ -69,9 +70,15 @@ BOOL SalamanderRegistered = FALSE;
 //               20 - Salamander 2.5 RC2: Added RAW Digital Camera images: *.ARW;*.CR2;*.DNG;*.PEF
 //               21 - Salamander 2.5 RC3: Added Olympus *.ORF Digital Camera images
 //               22 - Salamander 2.52 B1: Added *.BLP files used by Blizzard Entertainment in World of Wordcraft
+//               23 - Own decoding backend (WIC and built-in decoders): WebP, HEIF, AVIF, JPEG XL,
+//                    JPEG XR, more camera RAW formats, SVG, QOI, PAM, PSB
 
 int ConfigVersion = 0;
-#define CURRENT_CONFIG_VERSION 22
+#define CURRENT_CONFIG_VERSION 23
+
+// suffixes added in configuration version 23 (formats of the own decoding backend)
+#define PV_EXTENSIONS_V23 "*.webp;*.heic;*.heif;*.hif;*.avif;*.jxl;*.jxr;*.wdp;*.hdp;*.svg;*.svgz;*.qoi;*.pam;*.psb;" \
+                          "*.cr3;*.nrw;*.rw2;*.srw;*.sr2;*.srf;*.erf;*.dcr;*.kdc;*.mrw;*.mef;*.mos;*.3fr;*.x3f;*.iiq;*.rwl"
 
 SGlobals G; // initialized in InitViewer
 TDirectArray<DWORD> ExifHighlights(20, 10);
@@ -974,6 +981,7 @@ void CPluginInterface::Connect(HWND parent, CSalamanderConnectAbstract* salamand
     salamander->AddViewer("*.cdt;*.cel;*.clp;*.cit;*.cmx;*.cot;*.cpt;*.cur;*.cut;*.dcx;*.dib", FALSE);
     salamander->AddViewer("*.82i;*.83i;*.85i;*.86i;*.89i;*.92i;*.awd;*.bmi;*.bmp;*.cal;*.cdr", FALSE);
     salamander->AddViewer("*.arw;*.blp;*.cr2;*.dng;*.orf;*.pef", FALSE);
+    salamander->AddViewer(PV_EXTENSIONS_V23, FALSE);
 
     // this section contains all suffixes added in (removed from) version X
     if (ConfigVersion < 3) // suffixes added in version 3
@@ -1063,6 +1071,11 @@ void CPluginInterface::Connect(HWND parent, CSalamanderConnectAbstract* salamand
         salamander->AddViewer("*.blp", TRUE);
     }
 
+    if (ConfigVersion < 23) // formats of the own decoding backend (WIC and built-in decoders)
+    {
+        salamander->AddViewer(PV_EXTENSIONS_V23, TRUE);
+    }
+
     /* used by the export_mnu.py script that generates salmenu.mnu for Translator
    keep synchronized with the salamander->AddMenuItem() calls below...
 MENU_TEMPLATE_ITEM PluginMenu[] = 
@@ -1113,7 +1126,7 @@ MENU_TEMPLATE_ITEM PluginMenu[] =
                                    "*.flc;*.fli;*.gem;*.gif;*.ham;*.hmr;*.hrz;*.icn;*.ico;*.iff;*.img;"
                                    "*.cdt;*.cel;*.clp;*.cit;*.cmx;*.cot;*.cpt;*.cur;*.cut;*.dcx;*.dib;"
                                    "*.82i;*.83i;*.85i;*.86i;*.89i;*.92i;*.awd;*.bmi;*.bmp;*.cal;*.cdr;"
-                                   "*.arw;*.blp;*.cr2;*.dng;*.orf;*.pef");
+                                   "*.arw;*.blp;*.cr2;*.dng;*.orf;*.pef;" PV_EXTENSIONS_V23);
 }
 
 void CPluginInterface::ClearHistory(HWND parent)
@@ -1366,52 +1379,9 @@ BOOL LoadPictViewDll(HWND hParentWnd)
         return FALSE;
     }
     _tcsrchr(path, '\\')[0] = 0;
-#ifndef PICTVIEW_DLL_IN_SEPARATE_PROCESS
-    _tcscat(path, _T("\\PVW32Cnv.dll"));
-    PVW32DLL.Handle = LoadLibrary(path); // load PVW32Cnv.dll
-    if (!PVW32DLL.Handle)
-    {
-        TRACE_E("LoadLibrary(PVW32Cnv.dll) failed");
-        SalamanderGeneral->SalMessageBox(hParentWnd, LoadStr(IDS_DLL_NOTFOUND),
-                                         LoadStr(IDS_ERRORTITLE), MB_ICONSTOP | MB_OK);
-        return FALSE;
-    }
-    PVW32DLL.PVReadImage2 = (TPVReadImage2)GetProcAddress(PVW32DLL.Handle, "PVReadImage2");
-    PVW32DLL.PVCloseImage = (TPVCloseImage)GetProcAddress(PVW32DLL.Handle, "PVCloseImage");
-    PVW32DLL.PVDrawImage = (TPVDrawImage)GetProcAddress(PVW32DLL.Handle, "PVDrawImage");
-    PVW32DLL.PVGetErrorText = (TPVGetErrorText)GetProcAddress(PVW32DLL.Handle, "PVGetErrorText");
-    PVW32DLL.PVOpenImageEx = (TPVOpenImageEx)GetProcAddress(PVW32DLL.Handle, "PVOpenImageEx");
-    PVW32DLL.PVSetBkHandle = (TPVSetBkHandle)GetProcAddress(PVW32DLL.Handle, "PVSetBkHandle");
-    PVW32DLL.PVGetDLLVersion = (TPVGetDLLVersion)GetProcAddress(PVW32DLL.Handle, "PVGetDLLVersion");
-    PVW32DLL.PVSetStretchParameters = (TPVSetStretchParameters)GetProcAddress(PVW32DLL.Handle, "PVSetStretchParameters");
-    PVW32DLL.PVLoadFromClipboard = (TPVLoadFromClipboard)GetProcAddress(PVW32DLL.Handle, "PVLoadFromClipboard");
-    PVW32DLL.PVGetImageInfo = (TPVGetImageInfo)GetProcAddress(PVW32DLL.Handle, "PVGetImageInfo");
-    PVW32DLL.PVSetParam = (TPVSetParam)GetProcAddress(PVW32DLL.Handle, "PVSetParam");
-    PVW32DLL.PVGetHandles2 = (TPVGetHandles2)GetProcAddress(PVW32DLL.Handle, "PVGetHandles2");
-    PVW32DLL.PVSaveImage = (TPVSaveImage)GetProcAddress(PVW32DLL.Handle, "PVSaveImage");
-    PVW32DLL.PVChangeImage = (TPVChangeImage)GetProcAddress(PVW32DLL.Handle, "PVChangeImage");
-    PVW32DLL.PVIsOutCombSupported = (TPVIsOutCombSupported)GetProcAddress(PVW32DLL.Handle, "PVIsOutCombSupported");
-    PVW32DLL.PVReadImageSequence = (TPVReadImageSequence)GetProcAddress(PVW32DLL.Handle, "PVReadImageSequence");
-    PVW32DLL.PVCropImage = (TPVCropImage)GetProcAddress(PVW32DLL.Handle, "PVCropImage");
-    PVW32DLL.GetRGBAtCursor = GetRGBAtCursor;
-    PVW32DLL.CalculateHistogram = CalculateHistogram;
-    PVW32DLL.CreateThumbnail = CreateThumbnail;
-    PVW32DLL.SimplifyImageSequence = SimplifyImageSequence;
-
-    if (!PVW32DLL.PVReadImage2 || !PVW32DLL.PVIsOutCombSupported || !PVW32DLL.PVChangeImage || !PVW32DLL.PVSetParam || !PVW32DLL.PVGetHandles2 || !PVW32DLL.PVCropImage)
-    {
-        TRACE_E("PVW32Cnv was not compiled for Salamander or an old version was found");
-        SalamanderGeneral->SalMessageBox(hParentWnd, LoadStr(IDS_DLL_WRONG_VERSION),
-                                         LoadStr(IDS_ERRORTITLE), MB_ICONSTOP | MB_OK);
-        return FALSE;
-    }
-#else  // PICTVIEW_DLL_IN_SEPARATE_PROCESS
-    if (!InitPVEXEWrapper(hParentWnd, path))
-    {
-        return FALSE;
-    }
-#endif // PICTVIEW_DLL_IN_SEPARATE_PROCESS
-    return TRUE;
+    // the own backend (WIC and built-in decoders) is always available; PVW32Cnv.dll is used
+    // too when it is installed next to the plugin
+    return InitPVBackend(hParentWnd, path);
 }
 
 BOOL InitViewer(HWND hParentWnd)
@@ -1457,11 +1427,8 @@ BOOL InitViewer(HWND hParentWnd)
         DeleteCriticalSection(&G.CS);
         return FALSE;
     }
-    i = PVW32DLL.PVGetDLLVersion();
-
-    sprintf(PVW32DLL.Version, "PVW32Cnv.dll %d.%#02d.%d", i >> 16, i & 255, (i >> 8) & 255);
-
-    PVW32DLL.PVSetParam(GetExtText);
+    // PVW32DLL.Version was set by InitPVBackend
+    PVW32DLL.PVSetParam((LPPVHandle)GetExtText);
 
     G.HAccel = LoadAccelerators(DLLInstance, MAKEINTRESOURCE(IDA_ACCELERATORS));
 
@@ -1543,9 +1510,7 @@ BOOL InitEXIF(HWND hParent, BOOL bSilent)
 
 void ReleaseViewer()
 {
-#ifdef PICTVIEW_DLL_IN_SEPARATE_PROCESS
-    ReleasePVEXEWrapper();
-#endif
+    ReleasePVBackend();
     if (!UnregisterClass(TIP_WINDOW_CLASSNAME, DLLInstance))
         TRACE_E("UnregisterClass(TIP_WINDOW_CLASSNAME) has failed");
     ReleaseWinLib(DLLInstance);
@@ -1966,7 +1931,8 @@ BOOL CPluginInterfaceForViewer::CanViewFile(LPCTSTR name)
                 !_tcsicmp(ext, _T(".EPS")) || !_tcsicmp(ext, _T(".EPT")) || !_tcsicmp(ext, _T(".AI")) ||
                 !_tcsicmp(ext, _T(".MOV")) || !_tcsicmp(ext, _T(".MSP")) ||
                 !_tcsicmp(ext, _T(".CDR")) || !_tcsicmp(ext, _T(".CDT")) ||
-                !_tcsicmp(ext, _T(".SEP"))))
+                !_tcsicmp(ext, _T(".SEP")) ||
+                !_tcsicmp(ext, _T(".SVG")) || !_tcsicmp(ext, _T(".SVGZ"))))
     {
         // SCR: Screen Saver EXE files supported by PEViewer
         // PCT, PIC, PICT: MacIntosh PICT is supported by Eroiica Viewer as well.
@@ -1977,6 +1943,7 @@ BOOL CPluginInterfaceForViewer::CanViewFile(LPCTSTR name)
         // MSP: Support MS Paint, not MSI.Patch installer packages (Compound files in fact)
         // CDR: CorelDraw! 14+ is an OpenOffice-like ZIP, handled by EV)
         // SEP: Accept SEP files being actually TIFFs, refuse DjVu SEP files (what is it?)
+        // SVG, SVGZ: text documents; leave those the SVG renderer cannot read to the text viewer
         bTest = TRUE;
     }
     if (!bTest)

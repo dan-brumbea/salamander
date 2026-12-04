@@ -33,6 +33,21 @@
     <ClCompile Include="..\print.cpp">
       <Filter>cpp</Filter>
     </ClCompile>
+    <ClCompile Include="..\pvbackend.cpp">
+      <Filter>cpp</Filter>
+    </ClCompile>
+    <ClCompile Include="..\pvdecoders.cpp">
+      <Filter>cpp</Filter>
+    </ClCompile>
+    <ClCompile Include="..\pvown.cpp">
+      <Filter>cpp</Filter>
+    </ClCompile>
+    <ClCompile Include="..\pvsvg.cpp">
+      <Filter>cpp</Filter>
+    </ClCompile>
+    <ClCompile Include="..\pvwic.cpp">
+      <Filter>cpp</Filter>
+    </ClCompile>
     <ClCompile Include="..\PVEXEWrapper.cpp">
       <Filter>cpp</Filter>
     </ClCompile>
@@ -93,6 +108,12 @@
       <Filter>h</Filter>
     </ClInclude>
     <ClInclude Include="..\PixelAccess.h">
+      <Filter>h</Filter>
+    </ClInclude>
+    <ClInclude Include="..\pvbackend.h">
+      <Filter>h</Filter>
+    </ClInclude>
+    <ClInclude Include="..\pvown.h">
       <Filter>h</Filter>
     </ClInclude>
     <ClInclude Include="..\precomp.h">
