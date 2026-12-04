@@ -291,7 +291,8 @@ static void nsvg__parseElement(char* s,
 		if (*s) { *s++ = '\0'; }
 		// Skip until the beginning of the value.
 		while (*s && *s != '\"' && *s != '\'') s++;
-		if (!*s) break;
+		// Open Salamander patch: a name without a value would pair with the NULL terminator
+		if (!*s) { nattr--; break; }
 		quote = *s;
 		s++;
 		// Store value and find the end of it.
@@ -811,7 +812,8 @@ static NSVGgradient* nsvg__createGradient(NSVGparser* p, const char* id, const f
 
 	// TODO: use ref to fill in all unset values too.
 	ref = data;
-	while (ref != NULL) {
+	// Open Salamander patch: references may form a cycle; follow a limited number of them
+	for (int refs = 0; ref != NULL && refs < 32; refs++) {
 		if (stops == NULL && ref->stops != NULL) {
 			stops = ref->stops;
 			nstops = ref->nstops;
@@ -1152,7 +1154,8 @@ static unsigned int nsvg__parseColorRGB(const char* str)
 {
 	int r = -1, g = -1, b = -1;
 	char s1[32]="", s2[32]="";
-	sscanf(str + 4, "%d%[%%, \t]%d%[%%, \t]%d", &r, s1, &g, s2, &b);
+	// Open Salamander patch: bounded %[ conversions (s1 and s2 have 32 bytes)
+	sscanf(str + 4, "%d%31[%%, \t]%d%31[%%, \t]%d", &r, s1, &g, s2, &b);
 	if (strchr(s1, '%')) {
 		return NSVG_RGB((r*255)/100,(g*255)/100,(b*255)/100);
 	} else {
@@ -1380,7 +1383,8 @@ static NSVGcoordinate nsvg__parseCoordinateRaw(const char* str)
 {
 	NSVGcoordinate coord = {0, NSVG_UNITS_USER};
 	char units[32]="";
-	sscanf(str, "%f%s", &coord.value, units);
+	// Open Salamander patch: bounded %s conversion (units has 32 bytes)
+	sscanf(str, "%f%31s", &coord.value, units);
 	coord.units = nsvg__parseUnits(units);
 	return coord;
 }
@@ -2541,9 +2545,13 @@ static void nsvg__parseGradientStop(NSVGparser* p, const char** attr)
 	grad = p->gradients;
 	if (grad == NULL) return;
 
-	grad->nstops++;
-	grad->stops = (NSVGgradientStop*)realloc(grad->stops, sizeof(NSVGgradientStop)*grad->nstops);
-	if (grad->stops == NULL) return;
+	// Open Salamander patch: keep the stops and their count consistent when out of memory
+	{
+		NSVGgradientStop* newStops = (NSVGgradientStop*)realloc(grad->stops, sizeof(NSVGgradientStop)*(grad->nstops+1));
+		if (newStops == NULL) return;
+		grad->stops = newStops;
+		grad->nstops++;
+	}
 
 	// Insert
 	idx = grad->nstops-1;
