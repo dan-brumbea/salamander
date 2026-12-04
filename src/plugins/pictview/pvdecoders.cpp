@@ -32,8 +32,9 @@ public:
 
     CReader(const BYTE* data, size_t size, size_t pos = 0) : Data(data), Size(size), Pos(pos), Ok(pos <= size) {}
 
-    size_t Left() const { return Ok ? Size - Pos : 0; }
-    bool Has(size_t n) const { return Ok && Size - Pos >= n; }
+    // Pos never passes Size while Ok; checked anyway so that a slip cannot make Size - Pos wrap
+    size_t Left() const { return (Ok && Pos <= Size) ? Size - Pos : 0; }
+    bool Has(size_t n) const { return Ok && Pos <= Size && Size - Pos >= n; }
     BYTE U8()
     {
         if (!Has(1))
@@ -76,7 +77,7 @@ public:
     }
     void Skip(unsigned __int64 n)
     {
-        if (!Ok || n > Size - Pos)
+        if (!Ok || Pos > Size || n > Size - Pos)
             Ok = false;
         else
             Pos += (size_t)n;
@@ -427,7 +428,7 @@ static PVCODE DecodePNM(const BYTE* data, size_t size, bool headerOnly, COwnResu
 
     // binary data follows a single whitespace character
     if (kind >= 4)
-        rd.Pos++;
+        rd.Skip(1); // fails (Ok = false) when the file ends after the header
     size_t count = (size_t)w * h;
     unsigned bytes = maxval > 255 ? 2 : 1;
     PVCODE code = PVC_OK;
